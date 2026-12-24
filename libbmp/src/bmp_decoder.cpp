@@ -1,6 +1,6 @@
 #include "bmp_decoder.hpp"
 
-#include "algorithm"
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 

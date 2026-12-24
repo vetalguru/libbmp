@@ -1,6 +1,7 @@
 #ifndef LIBBMP_INCLUDE_BMP_DECODER_HPP_
 #define LIBBMP_INCLUDE_BMP_DECODER_HPP_
 
+#include <cstdint>
 #include <string>
 #include <vector>
 

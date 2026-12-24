@@ -19,32 +19,32 @@ TEST_F(Simple_2x2_24bit_bmp, ParseFile_Ok) {
 
 TEST_F(Simple_2x2_24bit_bmp, FileSizeFromHeader_Ok) {
   ASSERT_TRUE(bmp_);
-  EXPECT_EQ(138, bmp_->fileSizeFromHeader());
+  EXPECT_EQ(138u, bmp_->fileSizeFromHeader());
 }
 
 TEST_F(Simple_2x2_24bit_bmp, BitOffset_Ok) {
   ASSERT_TRUE(bmp_);
-  EXPECT_EQ(122, bmp_->bitOffset());
+  EXPECT_EQ(122u, bmp_->bitOffset());
 }
 
 TEST_F(Simple_2x2_24bit_bmp, InfoStructureSize_Ok) {
   ASSERT_TRUE(bmp_);
-  EXPECT_EQ(108, bmp_->infoStructureSize());
+  EXPECT_EQ(108u, bmp_->infoStructureSize());
 }
 
 TEST_F(Simple_2x2_24bit_bmp, Width_Ok) {
   ASSERT_TRUE(bmp_);
-  EXPECT_EQ(2, bmp_->width());
+  EXPECT_EQ(2u, bmp_->width());
 }
 
 TEST_F(Simple_2x2_24bit_bmp, Height_Ok) {
   ASSERT_TRUE(bmp_);
-  EXPECT_EQ(2, bmp_->height());
+  EXPECT_EQ(2u, bmp_->height());
 }
 
 TEST_F(Simple_2x2_24bit_bmp, BitCount_Ok) {
   ASSERT_TRUE(bmp_);
-  EXPECT_EQ(24, bmp_->bitCount());
+  EXPECT_EQ(24u, bmp_->bitCount());
 }
 
 TEST_F(Simple_2x2_24bit_bmp, PixelColor_Ok) {
