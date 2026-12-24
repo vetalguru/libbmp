@@ -67,4 +67,26 @@ TEST_P(BmpSuites, Decode) {
 INSTANTIATE_TEST_SUITE_P(All, BmpSuites, ::testing::ValuesIn(readSuites()),
                          testName);
 
-TEST(BmpSuitesList, IsNotEmpty) { EXPECT_EQ(224u, readSuites().size()); }
+// The file was compressed by libtiff. Its rows have all runs of white and black
+// pixels that have their own code: 0, 1, ... 63, 64, 128, ... 2560. A row is
+// "run" white pixels, "run" black pixels and white pixels until the end.
+TEST(Huffman, AllRuns) {
+  const Decoder::BmpDecoder bmp(LIBBMP_TEST_DATA_DIR "/huffman_all_runs.bmp");
+  ASSERT_TRUE(bmp.isValid());
+  ASSERT_EQ(5184u, bmp.width());
+  ASSERT_EQ(64u + 40u, bmp.height());
+
+  for (uint32_t y = 0; y < bmp.height(); ++y) {
+    const uint32_t run = y < 64 ? y : (y - 63) * 64;
+    uint32_t errors = 0;
+    for (uint32_t x = 0; x < bmp.width(); ++x) {
+      Decoder::BmpDecoder::PixelColor color;
+      bmp.pixelColor(x, y, color);
+      const bool isBlack = x >= run && x < run * 2;
+      errors += color.Red != (isBlack ? 0 : 255);
+    }
+    EXPECT_EQ(0u, errors) << "run " << run;
+  }
+}
+
+TEST(BmpSuitesList, IsNotEmpty) { EXPECT_EQ(237u, readSuites().size()); }

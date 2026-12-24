@@ -1,4 +1,4 @@
-# Expected results for BMP Suite 2.4 and Bitmap Test Suite 0.9.
+# Expected results for BMP Suite 2.8 and Bitmap Test Suite 0.9.
 #
 #   <file>|<width>x<height>x<bits per pixel> [alpha] <hash of pixels>
 #   <file>|<text of the error>
@@ -6,84 +6,97 @@
 # The decoded pixels were compared with the reference PNG files of BMP Suite,
 # with ImageMagick and Pillow. The difference is not more than 1 per channel
 # where at least one of them can read the file correctly.
-bmpsuite-2.4/b/badbitcount.bmp|unsupported number of bits per pixel
-bmpsuite-2.4/b/badbitssize.bmp|127x64x1 d595c7961111dc45
-bmpsuite-2.4/b/baddens1.bmp|127x64x1 d595c7961111dc45
-bmpsuite-2.4/b/baddens2.bmp|127x64x1 d595c7961111dc45
-bmpsuite-2.4/b/badfilesize.bmp|127x64x1 d595c7961111dc45
-bmpsuite-2.4/b/badheadersize.bmp|unsupported info header
-bmpsuite-2.4/b/badpalettesize.bmp|invalid palette
-bmpsuite-2.4/b/badplanes.bmp|127x64x1 d595c7961111dc45
-bmpsuite-2.4/b/badrle.bmp|invalid RLE data
-bmpsuite-2.4/b/badrle4.bmp|invalid RLE data
-bmpsuite-2.4/b/badrle4bis.bmp|invalid RLE data
-bmpsuite-2.4/b/badrle4ter.bmp|invalid RLE data
-bmpsuite-2.4/b/badrlebis.bmp|invalid RLE data
-bmpsuite-2.4/b/badrleter.bmp|invalid RLE data
-bmpsuite-2.4/b/badwidth.bmp|invalid width or height
-bmpsuite-2.4/b/pal8badindex.bmp|127x64x8 45c012c334062713
-bmpsuite-2.4/b/reallybig.bmp|unexpected end of data
-bmpsuite-2.4/b/rgb16-880.bmp|127x64x16 ea1f90489abe0016
-bmpsuite-2.4/b/rletopdown.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/b/shortfile.bmp|unexpected end of data
-bmpsuite-2.4/g/pal1.bmp|127x64x1 d595c7961111dc45
-bmpsuite-2.4/g/pal1bg.bmp|127x64x1 9283e76e4eef051d
-bmpsuite-2.4/g/pal1wb.bmp|127x64x1 d595c7961111dc45
-bmpsuite-2.4/g/pal4.bmp|127x64x4 f1dc2f5b7a534cfd
-bmpsuite-2.4/g/pal4gs.bmp|127x64x4 7256ea0695bf1aa6
-bmpsuite-2.4/g/pal4rle.bmp|127x64x4 f1dc2f5b7a534cfd
-bmpsuite-2.4/g/pal8-0.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/g/pal8.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/g/pal8gs.bmp|127x64x8 3e29fc8264aa404b
-bmpsuite-2.4/g/pal8nonsquare.bmp|127x32x8 36ee7e3037b9465c
-bmpsuite-2.4/g/pal8os2.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/g/pal8rle.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/g/pal8topdown.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/g/pal8v4.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/g/pal8v5.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/g/pal8w124.bmp|124x61x8 ae7198e0b645081d
-bmpsuite-2.4/g/pal8w125.bmp|125x62x8 6a0371db99bd3f8f
-bmpsuite-2.4/g/pal8w126.bmp|126x63x8 1999f28bdb37b851
-bmpsuite-2.4/g/rgb16-565.bmp|127x64x16 980a0d47a2bb045a
-bmpsuite-2.4/g/rgb16-565pal.bmp|127x64x16 980a0d47a2bb045a
-bmpsuite-2.4/g/rgb16.bmp|127x64x16 e278bf5320ca9266
-bmpsuite-2.4/g/rgb24.bmp|127x64x24 06c263314d65642b
-bmpsuite-2.4/g/rgb24pal.bmp|127x64x24 06c263314d65642b
-bmpsuite-2.4/g/rgb32.bmp|127x64x32 06c263314d65642b
-bmpsuite-2.4/g/rgb32bf.bmp|127x64x32 06c263314d65642b
-bmpsuite-2.4/q/pal1p1.bmp|127x64x1 c1c013d214c16525
-bmpsuite-2.4/q/pal2.bmp|127x64x2 d1d774b85b884a17
-bmpsuite-2.4/q/pal2color.bmp|127x64x2 609571d4f446e432
-bmpsuite-2.4/q/pal4rlecut.bmp|127x64x4 93ea4b1c5573b911
-bmpsuite-2.4/q/pal4rletrns.bmp|127x64x4 8df39ce9e64b658d
-bmpsuite-2.4/q/pal8offs.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/q/pal8os2-sz.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/q/pal8os2sp.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/q/pal8os2v2-16.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/q/pal8os2v2-40sz.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/q/pal8os2v2-sz.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/q/pal8os2v2.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/q/pal8oversizepal.bmp|127x64x8 b9c39f0bf463dd2c
-bmpsuite-2.4/q/pal8rlecut.bmp|127x64x8 75598def4eadb582
-bmpsuite-2.4/q/pal8rletrns.bmp|127x64x8 bdb0486048af5ff8
-bmpsuite-2.4/q/rgb16-231.bmp|127x64x16 cf8246b278e70310
-bmpsuite-2.4/q/rgb16-3103.bmp|127x64x16 635038384166d38f
-bmpsuite-2.4/q/rgb24jpeg.bmp|unsupported compression
-bmpsuite-2.4/q/rgb24largepal.bmp|127x64x24 06c263314d65642b
-bmpsuite-2.4/q/rgb24lprof.bmp|127x64x24 06c263314d65642b
-bmpsuite-2.4/q/rgb24png.bmp|unsupported compression
-bmpsuite-2.4/q/rgb24prof.bmp|127x64x24 06c263314d65642b
-bmpsuite-2.4/q/rgb32-111110.bmp|127x64x32 2391982326d2bfa3
-bmpsuite-2.4/q/rgb32-7187.bmp|127x64x32 449d779fdbffe0c2
-bmpsuite-2.4/q/rgb32fakealpha.bmp|127x64x32 06c263314d65642b
-bmpsuite-2.4/q/rgb32h52.bmp|127x64x32 06c263314d65642b
-bmpsuite-2.4/q/rgba16-1924.bmp|127x64x16 alpha dde9c1d265adb575
-bmpsuite-2.4/q/rgba16-4444.bmp|127x64x16 alpha 8788cddfe2fedc00
-bmpsuite-2.4/q/rgba32-61754.bmp|127x64x32 alpha 8a122be5aa088295
-bmpsuite-2.4/q/rgba32-81284.bmp|127x64x32 alpha 15a2a3a4427b9210
-bmpsuite-2.4/q/rgba32.bmp|127x64x32 alpha 3de9ae486f2d6f55
-bmpsuite-2.4/q/rgba32abf.bmp|127x64x32 alpha 3de9ae486f2d6f55
-bmpsuite-2.4/q/rgba32h56.bmp|127x64x32 alpha 3de9ae486f2d6f55
+bmpsuite-2.8/b/badbitcount.bmp|unsupported number of bits per pixel
+bmpsuite-2.8/b/badbitssize.bmp|127x64x1 d595c7961111dc45
+bmpsuite-2.8/b/baddens1.bmp|127x64x1 d595c7961111dc45
+bmpsuite-2.8/b/baddens2.bmp|127x64x1 d595c7961111dc45
+bmpsuite-2.8/b/badfilesize.bmp|127x64x1 d595c7961111dc45
+bmpsuite-2.8/b/badheadersize.bmp|unsupported info header
+bmpsuite-2.8/b/badpalettesize.bmp|invalid palette
+bmpsuite-2.8/b/badplanes.bmp|127x64x1 d595c7961111dc45
+bmpsuite-2.8/b/badrle.bmp|invalid compressed data
+bmpsuite-2.8/b/badrle4.bmp|invalid compressed data
+bmpsuite-2.8/b/badrle4bis.bmp|invalid compressed data
+bmpsuite-2.8/b/badrle4ter.bmp|invalid compressed data
+bmpsuite-2.8/b/badrlebis.bmp|invalid compressed data
+bmpsuite-2.8/b/badrleter.bmp|invalid compressed data
+bmpsuite-2.8/b/badwidth.bmp|invalid width or height
+bmpsuite-2.8/b/pal8badindex.bmp|127x64x8 45c012c334062713
+bmpsuite-2.8/b/reallybig.bmp|unexpected end of data
+bmpsuite-2.8/b/rgb16-880.bmp|127x64x16 ea1f90489abe0016
+bmpsuite-2.8/b/rletopdown.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/b/shortfile.bmp|unexpected end of data
+bmpsuite-2.8/g/pal1.bmp|127x64x1 d595c7961111dc45
+bmpsuite-2.8/g/pal1bg.bmp|127x64x1 9283e76e4eef051d
+bmpsuite-2.8/g/pal1wb.bmp|127x64x1 d595c7961111dc45
+bmpsuite-2.8/g/pal4.bmp|127x64x4 f1dc2f5b7a534cfd
+bmpsuite-2.8/g/pal4gs.bmp|127x64x4 7256ea0695bf1aa6
+bmpsuite-2.8/g/pal4rle.bmp|127x64x4 f1dc2f5b7a534cfd
+bmpsuite-2.8/g/pal8-0.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/g/pal8.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/g/pal8gs.bmp|127x64x8 3e29fc8264aa404b
+bmpsuite-2.8/g/pal8nonsquare.bmp|127x32x8 36ee7e3037b9465c
+bmpsuite-2.8/g/pal8os2.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/g/pal8rle.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/g/pal8topdown.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/g/pal8v4.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/g/pal8v5.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/g/pal8w124.bmp|124x61x8 ae7198e0b645081d
+bmpsuite-2.8/g/pal8w125.bmp|125x62x8 6a0371db99bd3f8f
+bmpsuite-2.8/g/pal8w126.bmp|126x63x8 1999f28bdb37b851
+bmpsuite-2.8/g/rgb16-565.bmp|127x64x16 980a0d47a2bb045a
+bmpsuite-2.8/g/rgb16-565pal.bmp|127x64x16 980a0d47a2bb045a
+bmpsuite-2.8/g/rgb16.bmp|127x64x16 e278bf5320ca9266
+bmpsuite-2.8/g/rgb16bfdef.bmp|127x64x16 e278bf5320ca9266
+bmpsuite-2.8/g/rgb24.bmp|127x64x24 06c263314d65642b
+bmpsuite-2.8/g/rgb24pal.bmp|127x64x24 06c263314d65642b
+bmpsuite-2.8/g/rgb32.bmp|127x64x32 06c263314d65642b
+bmpsuite-2.8/g/rgb32bf.bmp|127x64x32 06c263314d65642b
+bmpsuite-2.8/g/rgb32bfdef.bmp|127x64x32 06c263314d65642b
+bmpsuite-2.8/q/pal1huffmsb.bmp|127x64x1 d595c7961111dc45
+bmpsuite-2.8/q/pal1p1.bmp|127x64x1 c1c013d214c16525
+bmpsuite-2.8/q/pal2.bmp|127x64x2 d1d774b85b884a17
+bmpsuite-2.8/q/pal2color.bmp|127x64x2 609571d4f446e432
+bmpsuite-2.8/q/pal4rlecut.bmp|127x64x4 93ea4b1c5573b911
+bmpsuite-2.8/q/pal4rletrns.bmp|127x64x4 8df39ce9e64b658d
+bmpsuite-2.8/q/pal8offs.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8os2-hs.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8os2-sz.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8os2sp.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8os2v2-16.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8os2v2-40sz.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8os2v2-sz.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8os2v2.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8oversizepal.bmp|127x64x8 b9c39f0bf463dd2c
+bmpsuite-2.8/q/pal8rlecut.bmp|127x64x8 75598def4eadb582
+bmpsuite-2.8/q/pal8rletrns.bmp|127x64x8 bdb0486048af5ff8
+bmpsuite-2.8/q/rgb16-231.bmp|127x64x16 cf8246b278e70310
+bmpsuite-2.8/q/rgb16-3103.bmp|127x64x16 ca9ebf0bb76a5862
+bmpsuite-2.8/q/rgb16faketrns.bmp|127x64x16 e278bf5320ca9266
+bmpsuite-2.8/q/rgb24jpeg.bmp|unsupported compression
+bmpsuite-2.8/q/rgb24largepal.bmp|127x64x24 06c263314d65642b
+bmpsuite-2.8/q/rgb24lprof.bmp|127x64x24 06c263314d65642b
+bmpsuite-2.8/q/rgb24png.bmp|unsupported compression
+bmpsuite-2.8/q/rgb24prof.bmp|127x64x24 06c263314d65642b
+bmpsuite-2.8/q/rgb24prof2.bmp|127x64x24 dcf4223d81404ff9
+bmpsuite-2.8/q/rgb24rle24.bmp|127x64x24 b9c39f0bf463dd2c
+bmpsuite-2.8/q/rgb32-111110.bmp|127x64x32 2391982326d2bfa3
+bmpsuite-2.8/q/rgb32-7187.bmp|127x64x32 449d779fdbffe0c2
+bmpsuite-2.8/q/rgb32-xbgr.bmp|127x64x32 06c263314d65642b
+bmpsuite-2.8/q/rgb32fakealpha.bmp|127x64x32 06c263314d65642b
+bmpsuite-2.8/q/rgb32h52.bmp|127x64x32 06c263314d65642b
+bmpsuite-2.8/q/rgba16-1924.bmp|127x64x16 alpha d8cc8b44aa3a976d
+bmpsuite-2.8/q/rgba16-4444.bmp|127x64x16 alpha 8788cddfe2fedc00
+bmpsuite-2.8/q/rgba16-5551.bmp|127x64x16 alpha 07bc3c3ecd4fcd76
+bmpsuite-2.8/q/rgba32-1.bmp|127x64x32 alpha 3de9ae486f2d6f55
+bmpsuite-2.8/q/rgba32-1010102.bmp|127x64x32 alpha 4521bbd777800087
+bmpsuite-2.8/q/rgba32-2.bmp|127x64x32 alpha 3de9ae486f2d6f55
+bmpsuite-2.8/q/rgba32-61754.bmp|127x64x32 alpha 8a122be5aa088295
+bmpsuite-2.8/q/rgba32-81284.bmp|127x64x32 alpha 15a2a3a4427b9210
+bmpsuite-2.8/q/rgba32abf.bmp|127x64x32 alpha 3de9ae486f2d6f55
+bmpsuite-2.8/q/rgba32h56.bmp|127x64x32 alpha 3de9ae486f2d6f55
+bmpsuite-2.8/q/rgba64.bmp|127x64x64 alpha 808b870c4aa9e40d
+bmpsuite-2.8/x/ba-bm.bmp|127x64x8 b9c39f0bf463dd2c
 bmptestsuite-0.9/corrupt/1bpp-no-palette.bmp|invalid palette
 bmptestsuite-0.9/corrupt/1bpp-pixeldata-cropped.bmp|unexpected end of data
 bmptestsuite-0.9/corrupt/24bpp-pixeldata-cropped.bmp|unexpected end of data
@@ -111,7 +124,7 @@ bmptestsuite-0.9/corrupt/height-zero.bmp|invalid width or height
 bmptestsuite-0.9/corrupt/infoheader-cropped.bmp|unexpected end of data
 bmptestsuite-0.9/corrupt/infoheader-missing.bmp|unexpected end of data
 bmptestsuite-0.9/corrupt/infoheadersize-large.bmp|unsupported info header
-bmptestsuite-0.9/corrupt/infoheadersize-small.bmp|unsupported info header
+bmptestsuite-0.9/corrupt/infoheadersize-small.bmp|320x240x1 12db3008e0bd5555
 bmptestsuite-0.9/corrupt/infoheadersize-zero.bmp|unsupported info header
 bmptestsuite-0.9/corrupt/magicnumber-bad.bmp|not a BMP file
 bmptestsuite-0.9/corrupt/magicnumber-cropped.bmp|unexpected end of data
@@ -124,12 +137,12 @@ bmptestsuite-0.9/corrupt/palette-too-big.bmp|320x240x1 12db3008e0bd5555
 bmptestsuite-0.9/corrupt/pixeldata-missing.bmp|unexpected end of data
 bmptestsuite-0.9/corrupt/rle4-absolute-cropped.bmp|unexpected end of data
 bmptestsuite-0.9/corrupt/rle4-delta-cropped.bmp|unexpected end of data
-bmptestsuite-0.9/corrupt/rle4-no-end-of-line-marker.bmp|invalid RLE data
+bmptestsuite-0.9/corrupt/rle4-no-end-of-line-marker.bmp|invalid compressed data
 bmptestsuite-0.9/corrupt/rle4-runlength-cropped.bmp|unexpected end of data
 bmptestsuite-0.9/corrupt/rle8-absolute-cropped.bmp|unexpected end of data
 bmptestsuite-0.9/corrupt/rle8-delta-cropped.bmp|unexpected end of data
-bmptestsuite-0.9/corrupt/rle8-deltaleavesimage.bmp|invalid RLE data
-bmptestsuite-0.9/corrupt/rle8-no-end-of-line-marker.bmp|invalid RLE data
+bmptestsuite-0.9/corrupt/rle8-deltaleavesimage.bmp|invalid compressed data
+bmptestsuite-0.9/corrupt/rle8-no-end-of-line-marker.bmp|invalid compressed data
 bmptestsuite-0.9/corrupt/rle8-runlength-cropped.bmp|unexpected end of data
 bmptestsuite-0.9/corrupt/width-negative.bmp|invalid width or height
 bmptestsuite-0.9/corrupt/width-times-height-overflow.bmp|unexpected end of data

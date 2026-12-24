@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <limits>
+
+#include "byte_reader.hpp"
+#include "huffman.hpp"
 
 using namespace Decoder;
 
@@ -15,78 +19,58 @@ using PixelColor = BmpDecoder::PixelColor;
 using Palette = std::array<PixelColor, 256>;
 
 const uint32_t kFileHeaderSize = 14;
+const uint32_t kArrayHeaderSize = 14;
 
 // Sizes of the info header, they identify the version of the format
-const uint32_t kCoreHeaderSize = 12;     // BITMAPCOREHEADER, OS/2 1.x
-const uint32_t kOs2ShortHeaderSize = 16; // OS/2 2.x, the rest is zeros
-const uint32_t kInfoHeaderSize = 40;     // BITMAPINFOHEADER
-const uint32_t kV2HeaderSize = 52;       // + RGB masks
-const uint32_t kV3HeaderSize = 56;       // + alpha mask
-const uint32_t kOs2HeaderSize = 64;      // OS/2 2.x
-const uint32_t kV4HeaderSize = 108;      // BITMAPV4HEADER
-const uint32_t kV5HeaderSize = 124;      // BITMAPV5HEADER
+const uint32_t kCoreHeaderSize = 12;   // BITMAPCOREHEADER, OS/2 1.x
+const uint32_t kOs2MinHeaderSize = 16; // OS/2 2.x, the rest is zeros
+const uint32_t kInfoHeaderSize = 40;   // BITMAPINFOHEADER
+const uint32_t kV2HeaderSize = 52;     // + RGB masks
+const uint32_t kV3HeaderSize = 56;     // + alpha mask
+const uint32_t kOs2HeaderSize = 64;    // OS/2 2.x
+const uint32_t kV4HeaderSize = 108;    // BITMAPV4HEADER
+const uint32_t kV5HeaderSize = 124;    // BITMAPV5HEADER
 
-enum Compression : uint32_t {
-  kRgb = 0,
-  kRle8 = 1,
-  kRle4 = 2,
-  kBitFields = 3,
-  kAlphaBitFields = 6
+enum class Compression {
+  None,
+  Rle4,
+  Rle8,
+  Rle24,
+  Huffman,
+  BitFields,
+  AlphaBitFields,
+  Unsupported
 };
 
-// The size of an RLE image does not depend on the size of the file: several
-// bytes may describe gigabytes of pixels. 8192 x 8192 takes 256 MB.
-const uint64_t kMaxRlePixels = uint64_t{1} << 26;
+// The size of a compressed image does not depend on the size of the file:
+// several bytes may describe gigabytes of pixels. 8192 x 8192 takes 256 MB.
+const uint64_t kMaxCompressedPixels = uint64_t{1} << 26;
 const uint64_t kMaxPixels =
     std::numeric_limits<size_t>::max() / sizeof(PixelColor);
-
-// Little-endian access to the file, does not depend on the host byte order.
-// Callers check the bounds with has().
-class ByteReader {
-public:
-  ByteReader(const uint8_t *aData, size_t aSize)
-      : m_data{aData}, m_size{aSize} {}
-
-  size_t size() const { return m_size; }
-
-  bool has(uint64_t aOffset, uint64_t aCount) const {
-    return aOffset <= m_size && aCount <= m_size - aOffset;
-  }
-
-  uint8_t u8(size_t aOffset) const { return m_data[aOffset]; }
-
-  uint16_t u16(size_t aOffset) const {
-    return static_cast<uint16_t>(little(aOffset, 2));
-  }
-
-  uint32_t u32(size_t aOffset) const { return little(aOffset, 4); }
-
-  uint32_t little(size_t aOffset, unsigned aBytes) const {
-    uint32_t value = 0;
-    for (unsigned i = 0; i < aBytes; ++i)
-      value |= static_cast<uint32_t>(m_data[aOffset + i]) << (8 * i);
-    return value;
-  }
-
-private:
-  const uint8_t *m_data;
-  size_t m_size;
-};
 
 struct Header {
   uint32_t fileSize{0};
   uint32_t pixelOffset{0};
+  uint64_t infoOffset{0};
   uint32_t infoSize{0};
   uint32_t width{0};
   uint32_t height{0};
   bool isTopDown{false};
   uint16_t bitCount{0};
-  uint32_t compression{kRgb};
+  Compression compression{Compression::None};
   uint32_t colorsUsed{0};
 
-  bool isRle() const { return compression == kRle8 || compression == kRle4; }
+  bool isRle() const {
+    return compression == Compression::Rle4 ||
+           compression == Compression::Rle8 ||
+           compression == Compression::Rle24;
+  }
+  bool isCompressed() const {
+    return isRle() || compression == Compression::Huffman;
+  }
   bool hasMasks() const {
-    return compression == kBitFields || compression == kAlphaBitFields;
+    return compression == Compression::BitFields ||
+           compression == Compression::AlphaBitFields;
   }
 };
 
@@ -126,43 +110,117 @@ struct Channels {
   bool hasAlpha{false};
 };
 
-DecodeError readHeader(const ByteReader &aReader, Header &aHeader) {
-  if (!aReader.has(0, 2))
-    return DecodeError::Truncated;
-  if (aReader.u8(0) != 'B' || aReader.u8(1) != 'M')
-    return DecodeError::BadSignature;
-  if (!aReader.has(0, kFileHeaderSize + 4))
-    return DecodeError::Truncated;
+// OS/2 2.x allows to cut the header after any of its fields
+bool isOs2Header(uint32_t aInfoSize) {
+  if (aInfoSize == kInfoHeaderSize || aInfoSize == kV2HeaderSize ||
+      aInfoSize == kV3HeaderSize)
+    return false;
+  return aInfoSize >= kOs2MinHeaderSize && aInfoSize <= kOs2HeaderSize &&
+         (aInfoSize % 4 == 0 || aInfoSize == 42 || aInfoSize == 46);
+}
 
-  aHeader.fileSize = aReader.u32(2);
-  aHeader.pixelOffset = aReader.u32(10);
-  aHeader.infoSize = aReader.u32(kFileHeaderSize);
-
-  switch (aHeader.infoSize) {
+bool isSupportedHeader(uint32_t aInfoSize) {
+  switch (aInfoSize) {
   case kCoreHeaderSize:
-  case kOs2ShortHeaderSize:
   case kInfoHeaderSize:
   case kV2HeaderSize:
   case kV3HeaderSize:
-  case kOs2HeaderSize:
   case kV4HeaderSize:
   case kV5HeaderSize:
-    break;
+    return true;
   default:
-    return DecodeError::UnsupportedHeader;
+    return isOs2Header(aInfoSize);
+  }
+}
+
+// The same values mean different things in Windows and OS/2 headers
+Compression readCompression(uint32_t aValue, bool aIsOs2) {
+  switch (aValue) {
+  case 0:
+    return Compression::None;
+  case 1:
+    return Compression::Rle8;
+  case 2:
+    return Compression::Rle4;
+  case 3:
+    return aIsOs2 ? Compression::Huffman : Compression::BitFields;
+  case 4:
+    return aIsOs2 ? Compression::Rle24 : Compression::Unsupported;
+  case 6:
+    return aIsOs2 ? Compression::Unsupported : Compression::AlphaBitFields;
+  default: // JPEG, PNG and unknown values
+    return Compression::Unsupported;
+  }
+}
+
+// Finds the file header of an image. An OS/2 bitmap array is a list of files,
+// each of them follows a header with the offset of the next one. A usual file
+// has one image.
+DecodeError findImage(const ByteReader &aReader, uint32_t aIndex,
+                      uint64_t &aOffset, uint32_t &aCount) {
+  if (!aReader.has(0, 2))
+    return DecodeError::Truncated;
+
+  uint64_t offset = 0;
+  if (aReader.u8(0) == 'B' && aReader.u8(1) == 'A') {
+    do {
+      if (!aReader.has(offset, kArrayHeaderSize) || aReader.u8(offset) != 'B' ||
+          aReader.u8(offset + 1) != 'A')
+        return DecodeError::BadBitmapArray;
+      if (aCount == aIndex)
+        aOffset = offset + kArrayHeaderSize;
+      ++aCount;
+
+      const uint32_t next = aReader.u32(offset + 6);
+      if (next != 0 && next <= offset)
+        return DecodeError::BadBitmapArray;
+      offset = next;
+    } while (offset != 0);
+  } else {
+    aCount = 1;
   }
 
-  if (!aReader.has(kFileHeaderSize, aHeader.infoSize))
+  return aIndex < aCount ? DecodeError::None : DecodeError::NoSuchImage;
+}
+
+DecodeError readHeader(const ByteReader &aReader, uint64_t aOffset,
+                       Header &aHeader) {
+  if (!aReader.has(aOffset, 2))
+    return DecodeError::Truncated;
+  if (aReader.u8(aOffset) != 'B' || aReader.u8(aOffset + 1) != 'M')
+    return DecodeError::BadSignature;
+  if (!aReader.has(aOffset, kFileHeaderSize + 4))
+    return DecodeError::Truncated;
+
+  const uint64_t info = aOffset + kFileHeaderSize;
+  aHeader.fileSize = aReader.u32(aOffset + 2);
+  aHeader.pixelOffset = aReader.u32(aOffset + 10);
+  aHeader.infoOffset = info;
+  aHeader.infoSize = aReader.u32(info);
+
+  if (!isSupportedHeader(aHeader.infoSize))
+    return DecodeError::UnsupportedHeader;
+  if (!aReader.has(info, aHeader.infoSize))
     return DecodeError::Truncated;
 
   if (aHeader.infoSize == kCoreHeaderSize) {
-    aHeader.width = aReader.u16(18);
-    aHeader.height = aReader.u16(20);
-    aHeader.bitCount = aReader.u16(24);
+    aHeader.width = aReader.u16(info + 4);
+    aHeader.height = aReader.u16(info + 6);
+    aHeader.bitCount = aReader.u16(info + 10);
   } else {
-    aHeader.width = aReader.u32(18);
-    aHeader.height = aReader.u32(22);
-    aHeader.bitCount = aReader.u16(28);
+    // Fields after the end of a short header are zeros
+    const auto field = [&](uint32_t aFieldOffset) {
+      return aFieldOffset + 4 <= aHeader.infoSize
+                 ? aReader.u32(info + aFieldOffset)
+                 : 0;
+    };
+    aHeader.width = field(4);
+    aHeader.height = field(8);
+    aHeader.bitCount = aReader.u16(info + 14);
+    aHeader.compression =
+        readCompression(field(16), isOs2Header(aHeader.infoSize));
+    aHeader.colorsUsed = field(32);
+
     // A negative width is invalid, a negative height means that the first row
     // of the file is the top one
     if (aHeader.width > 0x7FFFFFFF)
@@ -170,11 +228,6 @@ DecodeError readHeader(const ByteReader &aReader, Header &aHeader) {
     aHeader.isTopDown = aHeader.height > 0x7FFFFFFF;
     if (aHeader.isTopDown)
       aHeader.height = 0 - aHeader.height;
-  }
-
-  if (aHeader.infoSize >= kInfoHeaderSize) {
-    aHeader.compression = aReader.u32(30);
-    aHeader.colorsUsed = aReader.u32(46);
   }
 
   if (aHeader.width == 0 || aHeader.height == 0)
@@ -188,22 +241,26 @@ DecodeError checkFormat(const Header &aHeader) {
 
   bool isSupported = false;
   switch (aHeader.compression) {
-  case kRgb:
+  case Compression::None:
     isSupported = true;
     break;
-  case kRle8:
-    isSupported = bitCount == 8;
-    break;
-  case kRle4:
+  case Compression::Rle4:
     isSupported = bitCount == 4;
     break;
-  case kBitFields:
-  case kAlphaBitFields:
-    // In OS/2 headers the first of these values means Huffman coding
-    isSupported = (bitCount == 16 || bitCount == 32) &&
-                  aHeader.infoSize != kOs2HeaderSize;
+  case Compression::Rle8:
+    isSupported = bitCount == 8;
     break;
-  default: // JPEG, PNG and unknown values
+  case Compression::Rle24:
+    isSupported = bitCount == 24;
+    break;
+  case Compression::Huffman:
+    isSupported = bitCount == 1;
+    break;
+  case Compression::BitFields:
+  case Compression::AlphaBitFields:
+    isSupported = bitCount == 16 || bitCount == 32;
+    break;
+  default: // Compression::Unsupported
     break;
   }
   if (!isSupported)
@@ -217,6 +274,7 @@ DecodeError checkFormat(const Header &aHeader) {
   case 16:
   case 24:
   case 32:
+  case 64: // GDI+
     return DecodeError::None;
   default:
     return DecodeError::UnsupportedBitCount;
@@ -225,13 +283,14 @@ DecodeError checkFormat(const Header &aHeader) {
 
 // Reads color masks. aHeadersEnd is moved if the masks follow the info header.
 DecodeError readChannels(const ByteReader &aReader, const Header &aHeader,
-                         uint32_t &aHeadersEnd, Channels &aChannels) {
+                         uint64_t &aHeadersEnd, Channels &aChannels) {
   uint32_t masks[4] = {0x00FF0000, 0x0000FF00, 0x000000FF, 0};
 
   if (aHeader.hasMasks()) {
-    const uint32_t masksOffset = kFileHeaderSize + kInfoHeaderSize;
-    const bool hasAlphaMask = aHeader.compression == kAlphaBitFields ||
-                              aHeader.infoSize >= kV3HeaderSize;
+    const uint64_t masksOffset = aHeader.infoOffset + kInfoHeaderSize;
+    const bool hasAlphaMask =
+        aHeader.compression == Compression::AlphaBitFields ||
+        aHeader.infoSize >= kV3HeaderSize;
     const uint32_t count = hasAlphaMask ? 4 : 3;
 
     if (!aReader.has(masksOffset, count * 4))
@@ -266,21 +325,21 @@ DecodeError readChannels(const ByteReader &aReader, const Header &aHeader,
 }
 
 DecodeError readPalette(const ByteReader &aReader, const Header &aHeader,
-                        uint32_t aOffset, Palette &aPalette) {
+                        uint64_t aOffset, Palette &aPalette) {
   const uint32_t entrySize = aHeader.infoSize == kCoreHeaderSize ? 3 : 4;
   const uint32_t maxColors = 1u << aHeader.bitCount;
   // There are files with a short palette and without the number of colors
-  const uint32_t available = (aHeader.pixelOffset - aOffset) / entrySize;
+  const uint64_t available = (aHeader.pixelOffset - aOffset) / entrySize;
 
   if (available == 0 || aHeader.colorsUsed > available)
     return DecodeError::BadPalette;
 
-  const uint32_t declared =
+  const uint64_t declared =
       aHeader.colorsUsed != 0 ? aHeader.colorsUsed : available;
-  const uint32_t count = std::min(declared, maxColors);
+  const uint64_t count = std::min<uint64_t>(declared, maxColors);
 
   for (uint32_t i = 0; i < count; ++i) {
-    const size_t entry = size_t{aOffset} + i * entrySize;
+    const uint64_t entry = aOffset + i * entrySize;
     aPalette[i] = PixelColor{aReader.u8(entry + 2), aReader.u8(entry + 1),
                              aReader.u8(entry)};
   }
@@ -313,12 +372,11 @@ void decodeIndexed(const ByteReader &aReader, const Header &aHeader,
   const unsigned mask = (1u << bits) - 1;
 
   for (uint32_t y = 0; y < aHeader.height; ++y) {
-    const size_t offset =
-        static_cast<size_t>(aHeader.pixelOffset + aStride * y);
+    const uint64_t offset = aHeader.pixelOffset + aStride * y;
     PixelColor *row = aCanvas.row(y);
     for (uint32_t x = 0; x < aHeader.width; ++x) {
       const uint64_t bit = uint64_t{x} * bits;
-      const unsigned byte = aReader.u8(offset + static_cast<size_t>(bit / 8));
+      const unsigned byte = aReader.u8(offset + bit / 8);
       // The leftmost pixel is in the high bits
       const unsigned shift = 8 - bits - static_cast<unsigned>(bit % 8);
       row[x] = aPalette[(byte >> shift) & mask];
@@ -332,11 +390,11 @@ void decodeTrueColor(const ByteReader &aReader, const Header &aHeader,
   const unsigned bytes = aHeader.bitCount / 8;
 
   for (uint32_t y = 0; y < aHeader.height; ++y) {
-    const size_t offset =
-        static_cast<size_t>(aHeader.pixelOffset + aStride * y);
+    const uint64_t offset = aHeader.pixelOffset + aStride * y;
     PixelColor *row = aCanvas.row(y);
     for (uint32_t x = 0; x < aHeader.width; ++x) {
-      const uint32_t pixel = aReader.little(offset + size_t{x} * bytes, bytes);
+      const uint32_t pixel =
+          aReader.little(offset + uint64_t{x} * bytes, bytes);
       row[x] = PixelColor{
           aChannels.red.extract(pixel), aChannels.green.extract(pixel),
           aChannels.blue.extract(pixel), aChannels.alpha.extract(pixel)};
@@ -344,9 +402,55 @@ void decodeTrueColor(const ByteReader &aReader, const Header &aHeader,
   }
 }
 
+// 64 bits per pixel: linear blue, green, red and alpha, signed fixed point
+// numbers with 13 bits after the point. Values outside of 0.0 - 1.0 are
+// clipped.
+void decodeLinearColor(const ByteReader &aReader, const Header &aHeader,
+                       uint64_t aStride, Canvas &aCanvas) {
+  const int one = 1 << 13;
+  std::vector<uint8_t> srgb(one + 1);
+  for (int i = 0; i <= one; ++i) {
+    const double value = static_cast<double>(i) / one;
+    const double encoded = value <= 0.0031308
+                               ? value * 12.92
+                               : 1.055 * std::pow(value, 1 / 2.4) - 0.055;
+    srgb[static_cast<size_t>(i)] = static_cast<uint8_t>(encoded * 255 + 0.5);
+  }
+
+  for (uint32_t y = 0; y < aHeader.height; ++y) {
+    PixelColor *row = aCanvas.row(y);
+    for (uint32_t x = 0; x < aHeader.width; ++x) {
+      const uint64_t offset =
+          aHeader.pixelOffset + aStride * y + uint64_t{x} * 8;
+      const auto channel = [&](unsigned aIndex) {
+        const int value =
+            static_cast<int16_t>(aReader.u16(offset + aIndex * 2));
+        return static_cast<size_t>(std::min(std::max(value, 0), one));
+      };
+      row[x] =
+          PixelColor{srgb[channel(2)], srgb[channel(1)], srgb[channel(0)],
+                     static_cast<uint8_t>((channel(3) * 255 + one / 2) / one)};
+    }
+  }
+}
+
 DecodeError decodeRle(const ByteReader &aReader, const Header &aHeader,
                       const Palette &aPalette, Canvas &aCanvas) {
-  const bool isRle4 = aHeader.compression == kRle4;
+  const unsigned bits = aHeader.bitCount;
+
+  // A pixel from a sequence of pixels in the file
+  const auto pixelAt = [&](uint64_t aOffset, unsigned aIndex) {
+    if (bits == 24) {
+      const uint64_t offset = aOffset + aIndex * 3;
+      return PixelColor{aReader.u8(offset + 2), aReader.u8(offset + 1),
+                        aReader.u8(offset)};
+    }
+    if (bits == 8)
+      return aPalette[aReader.u8(aOffset + aIndex)];
+    const unsigned byte = aReader.u8(aOffset + aIndex / 2);
+    return aPalette[aIndex % 2 == 0 ? byte >> 4 : byte & 0x0F];
+  };
+
   uint64_t pos = aHeader.pixelOffset;
   uint32_t x = 0;
   uint32_t y = 0;
@@ -360,20 +464,26 @@ DecodeError decodeRle(const ByteReader &aReader, const Header &aHeader,
       return DecodeError::Truncated;
     }
 
-    const uint8_t count = aReader.u8(static_cast<size_t>(pos));
-    const uint8_t value = aReader.u8(static_cast<size_t>(pos + 1));
-    pos += 2;
+    const uint8_t count = aReader.u8(pos);
+    const uint8_t value = aReader.u8(pos + 1);
 
     if (count > 0) {
-      // Encoded mode: repeat one pixel in RLE8 and a pair of pixels in RLE4
+      // Encoded mode: repeat one pixel, in RLE4 a pair of pixels
+      const unsigned bytes = bits == 24 ? 3 : 1;
+      const unsigned pattern = bits == 4 ? 2 : 1;
+      if (!aReader.has(pos + 1, bytes))
+        return DecodeError::Truncated;
       if (count > aHeader.width - x)
-        return DecodeError::BadRleData;
-      const PixelColor even = aPalette[isRle4 ? value >> 4 : value];
-      const PixelColor odd = aPalette[isRle4 ? value & 0x0F : value];
+        return DecodeError::BadCompressedData;
       PixelColor *row = aCanvas.row(y);
       for (unsigned i = 0; i < count; ++i)
-        row[x++] = i % 2 == 0 ? even : odd;
-    } else if (value == 0) {
+        row[x++] = pixelAt(pos + 1, i % pattern);
+      pos += 1 + bytes;
+      continue;
+    }
+
+    pos += 2;
+    if (value == 0) {
       // End of line
       x = 0;
       ++y;
@@ -384,29 +494,49 @@ DecodeError decodeRle(const ByteReader &aReader, const Header &aHeader,
       // Delta: skip some pixels
       if (!aReader.has(pos, 2))
         return DecodeError::Truncated;
-      const uint8_t dx = aReader.u8(static_cast<size_t>(pos));
-      const uint8_t dy = aReader.u8(static_cast<size_t>(pos + 1));
+      const uint8_t dx = aReader.u8(pos);
+      const uint8_t dy = aReader.u8(pos + 1);
       pos += 2;
       if (dx > aHeader.width - x || dy > aHeader.height - y)
-        return DecodeError::BadRleData;
+        return DecodeError::BadCompressedData;
       x += dx;
       y += dy;
     } else {
       // Absolute mode: "value" pixels without compression, 16 bit aligned
-      const unsigned bytes = isRle4 ? (value + 1u) / 2 : value;
+      const unsigned bytes = (value * bits + 7) / 8;
       if (!aReader.has(pos, bytes))
         return DecodeError::Truncated;
       if (value > aHeader.width - x)
-        return DecodeError::BadRleData;
+        return DecodeError::BadCompressedData;
       PixelColor *row = aCanvas.row(y);
-      for (unsigned i = 0; i < value; ++i) {
-        const size_t offset = static_cast<size_t>(pos) + (isRle4 ? i / 2 : i);
-        const unsigned byte = aReader.u8(offset);
-        const unsigned index =
-            isRle4 ? (i % 2 == 0 ? byte >> 4 : byte & 0x0F) : byte;
-        row[x++] = aPalette[index];
-      }
+      for (unsigned i = 0; i < value; ++i)
+        row[x++] = pixelAt(pos, i);
       pos += bytes + bytes % 2;
+    }
+  }
+
+  return DecodeError::None;
+}
+
+DecodeError decodeHuffman(const ByteReader &aReader, const Header &aHeader,
+                          const Palette &aPalette, Canvas &aCanvas) {
+  HuffmanReader huffman(aReader, aHeader.pixelOffset);
+
+  for (uint32_t y = 0; y < aHeader.height; ++y) {
+    huffman.skipEndOfLine();
+
+    PixelColor *row = aCanvas.row(y);
+    bool isBlack = false; // a row begins with a white run, it may be empty
+    for (uint32_t x = 0; x < aHeader.width; isBlack = !isBlack) {
+      uint32_t length = 0;
+      const HuffmanReader::Status status = huffman.readRun(isBlack, length);
+      if (status == HuffmanReader::Status::EndOfData)
+        return DecodeError::Truncated;
+      if (status == HuffmanReader::Status::BadCode ||
+          length > aHeader.width - x)
+        return DecodeError::BadCompressedData;
+      std::fill_n(row + x, length, aPalette[isBlack ? 1 : 0]);
+      x += length;
     }
   }
 
@@ -439,23 +569,29 @@ const char *Decoder::toString(DecodeError aError) {
     return "invalid offset of pixel data";
   case DecodeError::BadPalette:
     return "invalid palette";
-  case DecodeError::BadRleData:
-    return "invalid RLE data";
+  case DecodeError::BadCompressedData:
+    return "invalid compressed data";
+  case DecodeError::BadBitmapArray:
+    return "invalid bitmap array";
+  case DecodeError::NoSuchImage:
+    return "no image with this index";
   case DecodeError::TooLarge:
     return "the image is too large";
   }
   return "unknown error";
 }
 
-BmpDecoder::BmpDecoder(const std::string &aFileName)
-    : m_error{decodeFile(aFileName)} {}
+BmpDecoder::BmpDecoder(const std::string &aFileName, uint32_t aIndex)
+    : m_error{decodeFile(aFileName, aIndex)} {}
 
-BmpDecoder::BmpDecoder(const uint8_t *aData, size_t aSize)
-    : m_error{decode(aData, aSize)} {}
+BmpDecoder::BmpDecoder(const uint8_t *aData, size_t aSize, uint32_t aIndex)
+    : m_error{decode(aData, aSize, aIndex)} {}
 
 bool BmpDecoder::isValid() const { return m_error == DecodeError::None; }
 
 DecodeError BmpDecoder::error() const { return m_error; }
+
+uint32_t BmpDecoder::imageCount() const { return m_imageCount; }
 
 uint32_t BmpDecoder::fileSizeFromHeader() const { return m_fileSize; }
 
@@ -481,7 +617,8 @@ bool BmpDecoder::pixelColor(const uint32_t aX, const uint32_t aY,
   return true;
 }
 
-DecodeError BmpDecoder::decodeFile(const std::string &aFileName) {
+DecodeError BmpDecoder::decodeFile(const std::string &aFileName,
+                                   uint32_t aIndex) {
   std::ifstream stream(aFileName, std::ios::binary);
   if (!stream)
     return DecodeError::CannotReadFile;
@@ -496,14 +633,20 @@ DecodeError BmpDecoder::decodeFile(const std::string &aFileName) {
   if (stream.bad())
     return DecodeError::CannotReadFile;
 
-  return decode(data.data(), data.size());
+  return decode(data.data(), data.size(), aIndex);
 }
 
-DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize) {
+DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize,
+                               uint32_t aIndex) {
   const ByteReader reader(aData, aSize);
 
+  uint64_t offset = 0;
+  DecodeError error = findImage(reader, aIndex, offset, m_imageCount);
+  if (error != DecodeError::None)
+    return error;
+
   Header header;
-  DecodeError error = readHeader(reader, header);
+  error = readHeader(reader, offset, header);
   if (error != DecodeError::None)
     return error;
 
@@ -511,7 +654,7 @@ DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize) {
   if (error != DecodeError::None)
     return error;
 
-  uint32_t headersEnd = kFileHeaderSize + header.infoSize;
+  uint64_t headersEnd = header.infoOffset + header.infoSize;
   Channels channels;
   error = readChannels(reader, header, headersEnd, channels);
   if (error != DecodeError::None)
@@ -530,28 +673,30 @@ DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize) {
   // Rows are aligned to 4 bytes
   const uint64_t stride =
       (uint64_t{header.width} * header.bitCount + 31) / 32 * 4;
-  if (!header.isRle() &&
+  if (!header.isCompressed() &&
       (reader.size() - header.pixelOffset) / stride < header.height)
     return DecodeError::Truncated;
 
   const uint64_t pixels = uint64_t{header.width} * header.height;
-  if (pixels > (header.isRle() ? kMaxRlePixels : kMaxPixels))
+  if (pixels > (header.isCompressed() ? kMaxCompressedPixels : kMaxPixels))
     return DecodeError::TooLarge;
 
   // RLE data may skip pixels, they get the first color of the palette
-  std::vector<PixelColor> bitmap(static_cast<size_t>(pixels),
-                                 header.isRle() ? palette[0] : PixelColor{});
+  std::vector<PixelColor> bitmap(static_cast<size_t>(pixels), palette[0]);
   Canvas canvas(header, bitmap);
 
-  if (header.isRle()) {
+  if (header.isRle())
     error = decodeRle(reader, header, palette, canvas);
-    if (error != DecodeError::None)
-      return error;
-  } else if (header.bitCount <= 8) {
+  else if (header.compression == Compression::Huffman)
+    error = decodeHuffman(reader, header, palette, canvas);
+  else if (header.bitCount <= 8)
     decodeIndexed(reader, header, stride, palette, canvas);
-  } else {
+  else if (header.bitCount == 64)
+    decodeLinearColor(reader, header, stride, canvas);
+  else
     decodeTrueColor(reader, header, stride, channels, canvas);
-  }
+  if (error != DecodeError::None)
+    return error;
 
   m_fileSize = header.fileSize;
   m_bitsOffset = header.pixelOffset;
@@ -559,7 +704,7 @@ DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize) {
   m_width = header.width;
   m_height = header.height;
   m_bitCount = header.bitCount;
-  m_hasAlpha = channels.hasAlpha;
+  m_hasAlpha = channels.hasAlpha || header.bitCount == 64;
   m_bitmap.swap(bitmap);
 
   return DecodeError::None;

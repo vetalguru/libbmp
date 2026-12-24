@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <set>
@@ -58,12 +59,14 @@ struct Bmp {
       append(info, 1, 2);
       append(info, bitCount, 2);
     }
-    if (infoSize >= 40) {
+    if (infoSize != 12) {
       append(info, compression, 4);
       info.resize(info.size() + 12); // size of image and resolution
       append(info, colorsUsed, 4);
       append(info, 0, 4);
     }
+    if (infoSize != 12 && infoSize < 40)
+      info.resize(std::max(infoSize, 4u)); // short OS/2 header
     info.insert(info.end(), masks.begin(), masks.end());
     if (info.size() < infoSize)
       info.resize(infoSize);
@@ -108,6 +111,41 @@ Bmp rle4(int32_t aWidth, int32_t aHeight, Bytes aPixels) {
   bmp.bitCount = 4;
   bmp.compression = 2;
   return bmp;
+}
+
+Bmp rle24(int32_t aWidth, int32_t aHeight, Bytes aPixels) {
+  Bmp bmp = rle8(aWidth, aHeight, std::move(aPixels));
+  bmp.infoSize = 64;
+  bmp.bitCount = 24;
+  bmp.compression = 4;
+  bmp.palette.clear();
+  return bmp;
+}
+
+Bmp huffman(int32_t aWidth, int32_t aHeight, Bytes aPixels) {
+  Bmp bmp = rle24(aWidth, aHeight, std::move(aPixels));
+  bmp.bitCount = 1;
+  bmp.compression = 3;
+  bmp.palette = {0, 0, 255, 0, 0, 255, 0, 0}; // white is red, black is green
+  return bmp;
+}
+
+Bytes bitmapArray(const std::vector<Bmp> &aImages) {
+  Bytes file;
+  for (size_t i = 0; i < aImages.size(); ++i) {
+    Bytes image = aImages[i].build();
+    const auto start = static_cast<uint32_t>(file.size());
+    // Offset of the pixels is from the beginning of the whole file
+    image[10] = static_cast<uint8_t>(image[10] + start + 14);
+    const auto next = static_cast<uint32_t>(start + 14 + image.size());
+
+    file.insert(file.end(), {'B', 'A'});
+    append(file, 40, 4);
+    append(file, i + 1 < aImages.size() ? next : 0, 4);
+    append(file, 0, 4);
+    file.insert(file.end(), image.begin(), image.end());
+  }
+  return file;
 }
 
 Color at(const BmpDecoder &aBmp, uint32_t aX, uint32_t aY) {
@@ -288,7 +326,7 @@ TEST(BmpDecoder, Rgb32IgnoresUnusedByte) {
 }
 
 TEST(BmpDecoder, UnsupportedBitCount) {
-  const uint16_t bitCounts[] = {0, 3, 5, 7, 9, 15, 17, 31, 33, 64, 65535};
+  const uint16_t bitCounts[] = {0, 3, 5, 7, 9, 15, 17, 31, 33, 63, 65535};
   for (uint16_t bitCount : bitCounts) {
     Bmp bmp;
     bmp.bitCount = bitCount;
@@ -396,12 +434,24 @@ TEST(BmpDecoder, UnsupportedCompression) {
   }
 }
 
-TEST(BmpDecoder, Os2HuffmanIsNotBitFields) {
+TEST(BmpDecoder, Os2CompressionValues) {
   Bmp bmp;
   bmp.infoSize = 64;
+  bmp.pixels.resize(8);
+
+  // Color masks in Windows headers and Huffman coding in OS/2 headers
   bmp.compression = 3;
   bmp.bitCount = 16;
-  bmp.pixels.resize(4);
+  expectError(DecodeError::UnsupportedCompression, bmp.decode());
+
+  // JPEG in Windows headers and RLE24 in OS/2 headers
+  bmp.compression = 4;
+  bmp.bitCount = 8;
+  expectError(DecodeError::UnsupportedCompression, bmp.decode());
+
+  // Color masks with alpha exist only in Windows headers
+  bmp.compression = 6;
+  bmp.bitCount = 32;
   expectError(DecodeError::UnsupportedCompression, bmp.decode());
 }
 
@@ -421,7 +471,9 @@ TEST(BmpDecoder, Signature) {
 }
 
 TEST(BmpDecoder, HeaderSizes) {
-  const std::set<uint32_t> supported{12, 16, 40, 52, 56, 64, 108, 124};
+  const std::set<uint32_t> supported{12, 40, 52, 56, 108, 124, // Windows
+                                     16, 20, 24, 28, 32,  36,  // OS/2 2.x
+                                     42, 44, 46, 48, 60,  64};
   for (uint32_t infoSize = 0; infoSize < 200; ++infoSize) {
     Bmp bmp;
     bmp.infoSize = infoSize;
@@ -583,18 +635,143 @@ TEST(BmpDecoder, RleTruncatedCommands) {
 }
 
 TEST(BmpDecoder, RleOutsideOfImage) {
-  expectError(DecodeError::BadRleData, rle8(2, 1, {3, 1, 0, 1}).decode());
-  expectError(DecodeError::BadRleData, rle8(2, 1, {1, 1, 2, 1}).decode());
-  expectError(DecodeError::BadRleData,
+  expectError(DecodeError::BadCompressedData,
+              rle8(2, 1, {3, 1, 0, 1}).decode());
+  expectError(DecodeError::BadCompressedData,
+              rle8(2, 1, {1, 1, 2, 1}).decode());
+  expectError(DecodeError::BadCompressedData,
               rle8(2, 1, {0, 3, 1, 1, 1, 0, 0, 1}).decode());
-  expectError(DecodeError::BadRleData, rle8(2, 1, {0, 2, 3, 0}).decode());
-  expectError(DecodeError::BadRleData, rle8(2, 1, {0, 2, 0, 2}).decode());
+  expectError(DecodeError::BadCompressedData,
+              rle8(2, 1, {0, 2, 3, 0}).decode());
+  expectError(DecodeError::BadCompressedData,
+              rle8(2, 1, {0, 2, 0, 2}).decode());
+}
+
+TEST(BmpDecoder, Rle24) {
+  // Encoded run, absolute run with padding, end of line, end of bitmap
+  const Bmp bmp = rle24(3, 2, {3,   0, 255, 0, 0,   0, 0, 3, 0, 0,
+                               255, 0, 255, 0, 255, 0, 0, 0, 0, 1});
+  expectPixels({kRed, kGreen, kBlue, kGreen, kGreen, kGreen}, bmp.decode());
+
+  // Skipped pixels are black, there is no palette
+  expectPixels({kBlack, kRed},
+               rle24(2, 1, {0, 2, 1, 0, 1, 0, 0, 255, 0, 1}).decode());
+
+  expectError(DecodeError::Truncated, rle24(1, 1, {1, 0, 0}).decode());
+  expectError(DecodeError::Truncated, rle24(3, 1, {0, 3, 0, 0, 0}).decode());
+  expectError(DecodeError::BadCompressedData,
+              rle24(1, 1, {2, 0, 0, 0}).decode());
+}
+
+// Huffman 1D. The main test is huffman_all_runs.bmp in module tests.
+
+TEST(BmpDecoder, Huffman) {
+  // white 2, black 1 | end of line, white 0, black 3
+  // 0111 010 | 000000000001 00110101 10
+  expectPixels({kGreen, kGreen, kGreen, kRed, kRed, kGreen},
+               huffman(3, 2, {0x74, 0x00, 0x26, 0xB0}).decode());
+  // The same without "end of line", but with one at the beginning
+  expectPixels({kGreen, kGreen, kGreen, kRed, kRed, kGreen},
+               huffman(3, 2, {0x00, 0x17, 0x46, 0xB0}).decode());
+}
+
+TEST(BmpDecoder, HuffmanBadData) {
+  // No such code
+  expectError(DecodeError::BadCompressedData,
+              huffman(3, 1, {0x01, 0x01, 0x01, 0x01}).decode());
+  // White run is longer than the row
+  expectError(DecodeError::BadCompressedData, huffman(1, 1, {0x70}).decode());
+  // "End of line" before the end of the row: white 2 and then zeros
+  expectError(DecodeError::BadCompressedData,
+              huffman(3, 1, {0x70, 0x00, 0x10}).decode());
+  // No data, the end inside of a code, after a run and in "end of line"
+  expectError(DecodeError::Truncated, huffman(3, 1, {}).decode());
+  expectError(DecodeError::Truncated, huffman(64, 1, {0x35}).decode());
+  expectError(DecodeError::Truncated, huffman(3, 1, {0x35}).decode());
+  expectError(DecodeError::Truncated, huffman(3, 1, {0x00, 0x00}).decode());
+}
+
+// 64 bits per pixel
+
+TEST(BmpDecoder, LinearColor) {
+  Bmp bmp;
+  bmp.bitCount = 64;
+  bmp.width = 3;
+  // 0.5, 1.0, 0.0, 0.5 | -1.0, 2.0, 0.001, 1.0 | zeros
+  bmp.pixels = {0x00, 0x10, 0x00, 0x20, 0x00, 0x00, 0x00, 0x10,
+                0x00, 0xE0, 0x00, 0x40, 0x08, 0x00, 0x00, 0x20,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  const BmpDecoder decoder = bmp.decode();
+  EXPECT_TRUE(decoder.hasAlpha());
+  expectPixels({Color{0, 255, 188, 128}, Color{3, 255, 0, 255}, Color{}},
+               decoder);
+}
+
+// OS/2 bitmap array
+
+TEST(BmpDecoder, BitmapArray) {
+  Bmp first;
+  first.pixels = {0, 0, 255, 0};
+  Bmp second;
+  second.bitCount = 8;
+  second.infoSize = 12;
+  second.palette = {0, 255, 0};
+  second.pixels = {0, 0, 0, 0};
+  const Bytes file = bitmapArray({first, second});
+
+  const BmpDecoder decoder(file.data(), file.size());
+  EXPECT_EQ(2u, decoder.imageCount());
+  expectPixels({kRed}, decoder);
+  expectPixels({kGreen}, BmpDecoder(file.data(), file.size(), 1));
+
+  const BmpDecoder absent(file.data(), file.size(), 2);
+  expectError(DecodeError::NoSuchImage, absent);
+  EXPECT_EQ(2u, absent.imageCount());
+}
+
+TEST(BmpDecoder, UsualFileHasOneImage) {
+  Bmp bmp;
+  bmp.pixels.resize(4);
+  EXPECT_EQ(1u, bmp.decode().imageCount());
+
+  const Bytes file = bmp.build();
+  expectError(DecodeError::NoSuchImage,
+              BmpDecoder(file.data(), file.size(), 1));
+}
+
+TEST(BmpDecoder, BadBitmapArray) {
+  Bmp bmp;
+  bmp.pixels.resize(4);
+  const Bytes good = bitmapArray({bmp, bmp});
+  const uint8_t second = good[6]; // offset of the second image
+
+  // The next image is at the current position, outside of the file, is not a
+  // header of an array (two cases)
+  const uint8_t offsets[] = {second, 255, static_cast<uint8_t>(second + 1),
+                             static_cast<uint8_t>(second - 1)};
+  for (uint8_t offset : offsets) {
+    Bytes bad = good;
+    bad[offset == second ? size_t{second} + 6 : 6] = offset;
+    if (offset == static_cast<uint8_t>(second - 1))
+      bad[offset] = 'B';
+    expectError(DecodeError::BadBitmapArray,
+                BmpDecoder(bad.data(), bad.size()));
+  }
+
+  // The image is not a bitmap, but an icon
+  Bytes icon = good;
+  icon[14] = 'I';
+  icon[15] = 'C';
+  expectError(DecodeError::BadSignature, BmpDecoder(icon.data(), icon.size()));
+
+  // There is nothing after the header of the array
+  expectError(DecodeError::Truncated, BmpDecoder(good.data() + second, 14));
 }
 
 // Any part of a valid file must be rejected without reading outside of it.
 // Sanitizers check the second part of this statement.
 TEST(BmpDecoder, EveryTruncatedFileIsRejected) {
-  std::vector<Bmp> images(4);
+  std::vector<Bmp> images(6);
 
   images[0].width = 3;
   images[0].height = 2;
@@ -607,6 +784,8 @@ TEST(BmpDecoder, EveryTruncatedFileIsRejected) {
 
   images[2] = rle8(4, 2, {4, 1, 0, 0, 0, 3, 0, 1, 2, 0, 0, 1});
   images[3] = rle4(4, 2, {4, 1, 0, 0, 0, 3, 0, 1, 0, 1});
+  images[4] = rle24(2, 1, {1, 0, 0, 0, 1, 0, 0, 0});
+  images[5] = huffman(3, 2, {0x74, 0x00, 0x26, 0xB0});
 
   for (const Bmp &image : images) {
     const Bytes file = image.build();
