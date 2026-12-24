@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/vetalguru/libbmp/actions/workflows/ci-build.yml/badge.svg?branch=main)](https://github.com/vetalguru/libbmp/actions/workflows/ci-build.yml)
 
-C++14 library to read the BMP file format. It uses libpng and libjpeg-turbo to
-read PNG and JPEG images embedded in BMP files. Both are optional, there are no
-other dependencies.
+C++14 library to read and write the BMP file format. It uses libpng and
+libjpeg-turbo to read PNG and JPEG images embedded in BMP files. Both are
+optional, there are no other dependencies.
 
 ## Usage
 
@@ -37,7 +37,29 @@ of an image without an alpha channel.
 gamma, an embedded ICC profile or the name of a file with it. The library does
 not convert colors, use a color management system, like Little CMS, for that.
 
-## Supported formats
+### Writing
+
+```cpp
+#include "bmp_encoder.hpp"
+
+Encoder::BmpEncoder bmp(640, 480);
+bmp.setPixelColor(0, 0, {255, 0, 0});
+bmp.options().bitCount = 8;
+bmp.options().isRle = true;
+if (bmp.save("image.bmp") != Encoder::EncodeError::None)
+  return 1;
+```
+
+`BmpEncoder(decoder)` copies a decoded image with its resolution and color
+profile. `encode()` writes the file to memory.
+
+The encoder writes 1, 2, 4, 8, 16, 24 and 32 bits per pixel, RLE4 and RLE8,
+an alpha channel (16 and 32 bits), color profiles, bottom-up and top-down rows.
+Images with up to 8 bits need a palette, so the number of colors is limited:
+reduce it before, the encoder does not change colors. Old and rare formats are
+only read: OS/2, 64 bits per pixel, embedded PNG and JPEG.
+
+## Formats that can be read
 
 | | |
 |---|---|
@@ -52,7 +74,8 @@ not convert colors, use a color management system, like Little CMS, for that.
 An OS/2 bitmap array can have several images: `imageCount()` returns their
 number, `BmpDecoder(fileName, index)` decodes one of them.
 
-Writing BMP files is not supported.
+Not supported, because they are not images in BMP files: OS/2 icons and pointers
+(`IC`, `PT`, `CI`, `CP`), and CMYK bitmaps, which exist only inside of WMF files.
 
 How unusual files are handled:
 
