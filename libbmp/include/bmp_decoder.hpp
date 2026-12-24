@@ -1,27 +1,45 @@
 #ifndef LIBBMP_INCLUDE_BMP_DECODER_HPP_
 #define LIBBMP_INCLUDE_BMP_DECODER_HPP_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace Decoder {
 
-struct BITMAP_FILE_HEADER;
-struct BITMAP_INFO_HEADER;
+enum class DecodeError {
+  None,
+  CannotReadFile,
+  Truncated,              // the data ends before the image does
+  BadSignature,           // the file does not start with "BM"
+  UnsupportedHeader,      // unknown size of the info header
+  BadDimensions,          // width <= 0 or height == 0
+  UnsupportedBitCount,    // not one of 1, 2, 4, 8, 16, 24, 32
+  UnsupportedCompression, // JPEG, PNG, OS/2 Huffman and RLE24, or a compression
+                          // that does not match the bit count
+  BadColorMasks,          // masks are empty, overlap or have gaps
+  BadPixelOffset,         // pixels overlap the headers or are outside the file
+  BadPalette,             // no palette or it overlaps the pixels
+  BadRleData,             // RLE commands draw outside the image
+  TooLarge                // the decoded image would take too much memory
+};
 
+const char *toString(DecodeError aError);
+
+// Decodes the whole image in the constructor. If decoding fails, isValid() is
+// false, error() tells the reason and all other getters return zeros.
 class BmpDecoder {
 public:
   struct PixelColor {
     uint8_t Red{0};
     uint8_t Green{0};
     uint8_t Blue{0};
-    uint8_t Alpha{0};
+    uint8_t Alpha{0}; // always 0 if the image has no alpha channel
 
     PixelColor() = default;
     PixelColor(uint8_t aRed, uint8_t aGreen, uint8_t aBlue, uint8_t aAlpha = 0)
         : Red{aRed}, Green{aGreen}, Blue{aBlue}, Alpha{aAlpha} {}
-    ~PixelColor() = default;
 
     bool operator==(const PixelColor &other) const {
       return ((Red == other.Red) && (Green == other.Green) &&
@@ -31,9 +49,11 @@ public:
 
 public:
   explicit BmpDecoder(const std::string &aFileName);
-  ~BmpDecoder();
+  // Decodes an image from memory. The data is not used after construction.
+  BmpDecoder(const uint8_t *aData, size_t aSize);
 
   bool isValid() const;
+  DecodeError error() const;
 
   uint32_t fileSizeFromHeader() const;
   uint32_t bitOffset() const;
@@ -42,28 +62,30 @@ public:
   uint32_t width() const;
   uint32_t height() const;
   uint16_t bitCount() const;
+  bool hasAlpha() const;
 
+  // aX is a column, aY is a row, (0, 0) is the top left corner.
+  // Returns false if the pixel is outside of the image.
   bool pixelColor(const uint32_t aX, const uint32_t aY,
                   PixelColor &aPixelColor) const;
 
 private:
-  bool parseFile(const std::string &aFileName);
-
-  bool decodeBitmapFileHeader(std::ifstream &aStream,
-                              BITMAP_FILE_HEADER &aFileHeader);
-  bool decodeBitmapInfoHeader(std::ifstream &aStream,
-                              BITMAP_INFO_HEADER &aFileHeader);
+  DecodeError decodeFile(const std::string &aFileName);
+  DecodeError decode(const uint8_t *aData, size_t aSize);
 
 private:
-  bool m_isValid;
+  uint32_t m_fileSize{0};
+  uint32_t m_bitsOffset{0};
 
-  uint32_t m_fileSize;
-  uint32_t m_bitsOffset;
+  uint32_t m_infoStructSize{0};
+  uint32_t m_width{0};
+  uint32_t m_height{0};
+  uint16_t m_bitCount{0};
+  bool m_hasAlpha{false};
 
-  uint32_t m_infoStructSize;
-  uint16_t m_bitCount;
+  std::vector<PixelColor> m_bitmap; // rows from top to bottom
 
-  std::vector<std::vector<PixelColor>> m_bitmap;
+  DecodeError m_error;
 };
 
 } // namespace Decoder
