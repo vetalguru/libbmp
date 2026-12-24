@@ -1,6 +1,7 @@
 #include "bmp_decoder.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <limits>
 
@@ -9,6 +10,9 @@ using namespace Decoder;
 namespace {
 
 using PixelColor = BmpDecoder::PixelColor;
+
+// Colors that are absent in the file stay black, so any index is valid
+using Palette = std::array<PixelColor, 256>;
 
 const uint32_t kFileHeaderSize = 14;
 
@@ -261,9 +265,8 @@ DecodeError readChannels(const ByteReader &aReader, const Header &aHeader,
   return DecodeError::None;
 }
 
-// Colors that are absent in the file stay black, so any index is valid
 DecodeError readPalette(const ByteReader &aReader, const Header &aHeader,
-                        uint32_t aOffset, std::vector<PixelColor> &aPalette) {
+                        uint32_t aOffset, Palette &aPalette) {
   const uint32_t entrySize = aHeader.infoSize == kCoreHeaderSize ? 3 : 4;
   const uint32_t maxColors = 1u << aHeader.bitCount;
   // There are files with a short palette and without the number of colors
@@ -276,7 +279,6 @@ DecodeError readPalette(const ByteReader &aReader, const Header &aHeader,
       aHeader.colorsUsed != 0 ? aHeader.colorsUsed : available;
   const uint32_t count = std::min(declared, maxColors);
 
-  aPalette.resize(maxColors);
   for (uint32_t i = 0; i < count; ++i) {
     const size_t entry = size_t{aOffset} + i * entrySize;
     aPalette[i] = PixelColor{aReader.u8(entry + 2), aReader.u8(entry + 1),
@@ -306,8 +308,7 @@ private:
 };
 
 void decodeIndexed(const ByteReader &aReader, const Header &aHeader,
-                   uint64_t aStride, const std::vector<PixelColor> &aPalette,
-                   Canvas &aCanvas) {
+                   uint64_t aStride, const Palette &aPalette, Canvas &aCanvas) {
   const unsigned bits = aHeader.bitCount;
   const unsigned mask = (1u << bits) - 1;
 
@@ -344,8 +345,7 @@ void decodeTrueColor(const ByteReader &aReader, const Header &aHeader,
 }
 
 DecodeError decodeRle(const ByteReader &aReader, const Header &aHeader,
-                      const std::vector<PixelColor> &aPalette,
-                      Canvas &aCanvas) {
+                      const Palette &aPalette, Canvas &aCanvas) {
   const bool isRle4 = aHeader.compression == kRle4;
   uint64_t pos = aHeader.pixelOffset;
   uint32_t x = 0;
@@ -520,7 +520,7 @@ DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize) {
   if (header.pixelOffset < headersEnd || header.pixelOffset > reader.size())
     return DecodeError::BadPixelOffset;
 
-  std::vector<PixelColor> palette;
+  Palette palette;
   if (header.bitCount <= 8) {
     error = readPalette(reader, header, headersEnd, palette);
     if (error != DecodeError::None)
