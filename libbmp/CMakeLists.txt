@@ -2,6 +2,7 @@ include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
 
 add_library(bmp src/bmp_decoder.cpp
+                src/bmp_encoder.cpp
                 src/huffman.cpp)
 add_library(libbmp::bmp ALIAS bmp)
 target_include_directories(bmp PUBLIC
@@ -40,6 +41,7 @@ install(TARGETS bmp EXPORT libbmp-targets
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES include/bmp_decoder.hpp
+              include/bmp_encoder.hpp
               include/color_profile.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libbmp)
 install(EXPORT libbmp-targets NAMESPACE libbmp::
