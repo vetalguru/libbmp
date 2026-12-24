@@ -51,23 +51,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libpng-dev libturbojpeg0-dev
-      # Homebrew compiles packages and their build tools from sources on Intel,
-      # it takes much more time than these two libraries
-      - name: Build libpng and libjpeg-turbo (macOS)
+      # The runner already has both. Their update would take a long time, because
+      # Homebrew compiles packages from sources on Intel.
+      - name: Install libpng and libjpeg-turbo (macOS)
         if: runner.os == 'macOS'
-        run: |
-          build() {
-            source="$RUNNER_TEMP/$1"
-            git clone --quiet --depth 1 --branch "$2" "https://github.com/$1" "$source"
-            cmake -S "$source" -B "$source/BUILD" -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix" "${@:3}"
-            cmake --build "$source/BUILD" --parallel --target install
-          }
-          build pnggroup/libpng v1.6.59 \
-            -DPNG_SHARED=OFF -DPNG_FRAMEWORK=OFF -DPNG_TESTS=OFF -DPNG_TOOLS=OFF
-          build libjpeg-turbo/libjpeg-turbo 3.1.4 \
-            -DENABLE_SHARED=OFF -DWITH_SIMD=OFF
-          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/prefix" >> "$GITHUB_ENV"
+        env:
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+        run: brew install libpng jpeg-turbo
       - name: Install libpng and libjpeg-turbo (Windows)
         if: runner.os == 'Windows'
         run: |
