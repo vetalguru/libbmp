@@ -50,6 +50,7 @@ jobs:
         run: >
           cmake -S . -B BUILD
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DCMAKE_CXX_STANDARD=14
           -DLIBBMP_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build BUILD --config ${{ matrix.build_type }} --parallel
@@ -57,3 +58,75 @@ jobs:
         run: >
           ctest --test-dir BUILD -C ${{ matrix.build_type }}
           --output-on-failure --no-tests=error
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Configure
+        run: >
+          cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
+      - name: Build
+        run: cmake --build BUILD --parallel
+      - name: Test
+        run: ctest --test-dir BUILD --output-on-failure --no-tests=error
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Configure
+        run: >
+          cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS=--coverage
+      - name: Build
+        run: cmake --build BUILD --parallel
+      - name: Test
+        run: ctest --test-dir BUILD --output-on-failure --no-tests=error
+      # Branches that the compiler adds for exceptions are not counted
+      - name: Check coverage
+        run: >
+          pipx run gcovr==8.9 --root . --filter libbmp/src/ --filter libbmp/include/
+          --exclude-throw-branches --print-summary
+          --fail-under-line 100 --fail-under-branch 100
+
+  big-endian:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Install s390x compiler and emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-s390x-linux-gnu qemu-user
+      - name: Configure
+        run: >
+          cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=s390x
+          -DCMAKE_CXX_COMPILER=s390x-linux-gnu-g++
+          -DCMAKE_CROSSCOMPILING_EMULATOR="$(command -v qemu-s390x);-L;/usr/s390x-linux-gnu"
+      - name: Build
+        run: cmake --build BUILD --parallel
+      - name: Test
+        run: ctest --test-dir BUILD --output-on-failure --no-tests=error
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install the library
+        run: |
+          cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Release -DLIBBMP_BUILD_TESTS=OFF
+          cmake --build BUILD --parallel
+          cmake --install BUILD --prefix "$PWD/PREFIX"
+      - name: Build the sample with the installed library
+        run: |
+          cmake -S sample -B BUILD_SAMPLE -DCMAKE_PREFIX_PATH="$PWD/PREFIX"
+          cmake --build BUILD_SAMPLE
+          BUILD_SAMPLE/sample thirdparty/bmpsuite-2.4/g/rgb24.bmp

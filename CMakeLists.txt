@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(libbmp LANGUAGES CXX)
+project(libbmp VERSION 0.1.0 LANGUAGES CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
   set(LIBBMP_IS_TOP_LEVEL ON)
