@@ -1,54 +1,59 @@
-name: Build (main) 
+name: CI
 
-on: push
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 
-env:
-  BUILD_DIR_NAME: BUILD
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  static_analyze:
+  format:
     runs-on: ubuntu-latest
-
     steps:
-     - uses: actions/checkout@v2
-     - uses: actions/setup-python@v1
-
-     - name: Install CPP lint package
-       run: pip install cpplint
-
-     - name: Run clang-format lint static analyze
-       uses: DoozyX/clang-format-lint-action@v0.11
-       with:
-         source: '.'
-         extensions: 'c,cpp,h,hpp' 
-         clangFormatVersion: 11
+      - uses: actions/checkout@v6
+      - name: Check formatting
+        run: |
+          git ls-files '*.cpp' '*.hpp' |
+            xargs pipx run clang-format==18.1.8 --dry-run --Werror
 
   build:
-    needs:
-      static_analyze
-
+    name: ${{ matrix.name }} ${{ matrix.build_type }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        build_type: [Release, Debug]
-        os: [ubuntu-latest]
-
+        name: [linux-gcc, linux-clang, macos, windows]
+        build_type: [Debug, Release]
+        exclude:
+          - { name: macos, build_type: Debug }
+        include:
+          - { name: linux-gcc, os: ubuntu-latest, cxx: g++ }
+          - { name: linux-clang, os: ubuntu-latest, cxx: clang++ }
+          # Intel: arm64 runners (macos-latest) may be out of capacity, GitHub
+          # cancels the job then
+          - { name: macos, build_type: Release, os: macos-15-intel, cxx: clang++ }
+          - { name: windows, os: windows-latest, cxx: cl }
+    env:
+      CXX: ${{ matrix.cxx }}
     steps:
-      - name: Get repo with submodules
-        uses: actions/checkout@v2
+      - uses: actions/checkout@v6
         with:
           submodules: recursive
-
-      - name: Create ${{ matrix.os }} ${{ matrix.build_type }}  build folder
-        shell: bash
-        run: cmake -E make_directory ${{ github.workspace }}/${{ env.BUILD_DIR_NAME }}
-
-      - name: Configure CMake with ${{ matrix.build_type }} build type
-        working-directory: ${{ github.workspace }}/${{ env.BUILD_DIR_NAME}}
-        shell: bash
-        run: cmake $GITHUB_WORKSPACE -DCMAKE_BUILD_TYPE=${{ matrix.build_type}}
-
-      - name: Build solution
-        working-directory: ${{ github.workspace }}/${{ env.BUILD_DIR_NAME}}
-        shell: bash
-        run: cmake --build .
+      - name: Configure
+        run: >
+          cmake -S . -B BUILD
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DLIBBMP_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build BUILD --config ${{ matrix.build_type }} --parallel
+      - name: Test
+        run: >
+          ctest --test-dir BUILD -C ${{ matrix.build_type }}
+          --output-on-failure --no-tests=error

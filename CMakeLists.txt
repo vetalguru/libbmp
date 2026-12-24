@@ -1,20 +1,28 @@
-set(CMAKE_MIN_REQ_VERSION 3.5)
+cmake_minimum_required(VERSION 3.16)
 
-cmake_minimum_required(VERSION ${CMAKE_MIN_REQ_VERSION})
+project(libbmp LANGUAGES CXX)
 
-project(bmpdecoder)
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+  set(LIBBMP_IS_TOP_LEVEL ON)
+else()
+  set(LIBBMP_IS_TOP_LEVEL OFF)
+endif()
 
-set(CMAKE_CXX_STANDARD 14)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+option(LIBBMP_BUILD_TESTS "Build libbmp tests" ${LIBBMP_IS_TOP_LEVEL})
+option(LIBBMP_BUILD_SAMPLE "Build libbmp sample" ${LIBBMP_IS_TOP_LEVEL})
+option(LIBBMP_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
-set(SOLUTION_ROOT_DIR   ${CMAKE_CURRENT_SOURCE_DIR})
-set(SAMPLE_ROOT_DIR     ${SOLUTION_ROOT_DIR}/sample)
-set(BMPLIB_ROOT_DIR     ${SOLUTION_ROOT_DIR}/libbmp)
+include(cmake/compiler_flags.cmake)
 
-list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+add_subdirectory(libbmp)
 
-include(compiler_flags)
-include(googletest)
+if(LIBBMP_BUILD_SAMPLE)
+  add_subdirectory(sample)
+endif()
 
-add_subdirectory(${BMPLIB_ROOT_DIR})
-add_subdirectory(${SAMPLE_ROOT_DIR})
+if(LIBBMP_BUILD_TESTS)
+  enable_testing()
+  include(cmake/googletest.cmake)
+  add_subdirectory(libbmp/tests/unit_tests)
+  add_subdirectory(libbmp/tests/module_tests)
+endif()

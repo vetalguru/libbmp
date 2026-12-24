@@ -1,7 +1,8 @@
 #ifndef LIBBMP_INCLUDE_COMMON_HPP_
 #define LIBBMP_INCLUDE_COMMON_HPP_
 
-#include "fstream"
+#include <cstdint>
+#include <fstream>
 
 inline bool isBigEndian() {
   uint16_t x = 0x0001;
