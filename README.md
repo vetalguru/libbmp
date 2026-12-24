@@ -72,7 +72,7 @@ Install libpng and libjpeg-turbo first, or turn them off with the options below:
 ```sh
 sudo apt install libpng-dev libturbojpeg0-dev      # Debian and Ubuntu
 brew install libpng jpeg-turbo                     # macOS
-vcpkg install libpng libjpeg-turbo                 # Windows
+vcpkg install libpng "libjpeg-turbo[turbojpeg]"    # Windows
 ```
 
 ```sh
