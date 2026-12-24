@@ -1,0 +1,14 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+if(@LIBBMP_WITH_PNG@)
+  find_dependency(PNG)
+endif()
+if(@LIBBMP_WITH_JPEG@)
+  list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")
+  find_dependency(TurboJPEG)
+  list(REMOVE_AT CMAKE_MODULE_PATH -1)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/libbmp-targets.cmake")

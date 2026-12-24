@@ -46,10 +46,25 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
+      - name: Install libpng and libjpeg-turbo (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpng-dev libturbojpeg0-dev
+      - name: Install libpng and libjpeg-turbo (macOS)
+        if: runner.os == 'macOS'
+        run: brew install libpng jpeg-turbo
+      - name: Install libpng and libjpeg-turbo (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          vcpkg install --triplet x64-windows-static-md libpng libjpeg-turbo
+          $toolchain = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          "CMAKE_TOOLCHAIN_FILE=$toolchain" >> $env:GITHUB_ENV
       - name: Configure
         run: >
           cmake -S . -B BUILD
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           -DCMAKE_CXX_STANDARD=14
           -DLIBBMP_WARNINGS_AS_ERRORS=ON
       - name: Build
@@ -65,6 +80,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
+      - name: Install libpng and libjpeg-turbo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpng-dev libturbojpeg0-dev
       - name: Configure
         run: >
           cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Debug
@@ -80,14 +99,25 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
+      - name: Install libpng and libjpeg-turbo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpng-dev libturbojpeg0-dev
+      # Two builds cover the code with PNG and JPEG and without them
       - name: Configure
-        run: >
-          cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Debug
-          -DCMAKE_CXX_FLAGS=--coverage
+        run: |
+          options="-DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS=--coverage"
+          cmake -S . -B BUILD/full $options
+          cmake -S . -B BUILD/minimal $options \
+            -DLIBBMP_WITH_PNG=OFF -DLIBBMP_WITH_JPEG=OFF
       - name: Build
-        run: cmake --build BUILD --parallel
+        run: |
+          cmake --build BUILD/full --parallel
+          cmake --build BUILD/minimal --parallel
       - name: Test
-        run: ctest --test-dir BUILD --output-on-failure --no-tests=error
+        run: |
+          ctest --test-dir BUILD/full --output-on-failure --no-tests=error
+          ctest --test-dir BUILD/minimal --output-on-failure --no-tests=error
       # Branches that the compiler adds for exceptions are not counted
       - name: Check coverage
         run: >
@@ -110,6 +140,7 @@ jobs:
           cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=s390x
           -DCMAKE_CXX_COMPILER=s390x-linux-gnu-g++
+          -DLIBBMP_WITH_PNG=OFF -DLIBBMP_WITH_JPEG=OFF
           -DCMAKE_CROSSCOMPILING_EMULATOR="$(command -v qemu-s390x);-L;/usr/s390x-linux-gnu"
       - name: Build
         run: cmake --build BUILD --parallel
@@ -120,6 +151,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Install libpng and libjpeg-turbo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpng-dev libturbojpeg0-dev
       - name: Install the library
         run: |
           cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Release -DLIBBMP_BUILD_TESTS=OFF
@@ -129,4 +164,5 @@ jobs:
         run: |
           cmake -S sample -B BUILD_SAMPLE -DCMAKE_PREFIX_PATH="$PWD/PREFIX"
           cmake --build BUILD_SAMPLE
-          BUILD_SAMPLE/sample thirdparty/bmpsuite-2.8/g/rgb24.bmp
+          BUILD_SAMPLE/sample thirdparty/bmpsuite-2.8/q/rgb24png.bmp
+          BUILD_SAMPLE/sample thirdparty/bmpsuite-2.8/q/rgb24jpeg.bmp

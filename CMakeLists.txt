@@ -10,7 +10,12 @@ endif()
 
 option(LIBBMP_BUILD_TESTS "Build libbmp tests" ${LIBBMP_IS_TOP_LEVEL})
 option(LIBBMP_BUILD_SAMPLE "Build libbmp sample" ${LIBBMP_IS_TOP_LEVEL})
+option(LIBBMP_WITH_PNG "Decode PNG images embedded in BMP, needs libpng" ON)
+option(LIBBMP_WITH_JPEG
+       "Decode JPEG images embedded in BMP, needs libjpeg-turbo" ON)
 option(LIBBMP_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+
+list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
 include(cmake/compiler_flags.cmake)
 

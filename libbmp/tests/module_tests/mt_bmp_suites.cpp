@@ -60,8 +60,14 @@ std::string testName(const ::testing::TestParamInfo<SuiteFile> &aInfo) {
 } // namespace
 
 TEST_P(BmpSuites, Decode) {
-  const Decoder::BmpDecoder bmp(LIBBMP_THIRDPARTY_DIR "/" + GetParam().name);
-  EXPECT_EQ(GetParam().expected, describe(bmp));
+  const std::string &name = GetParam().name;
+  const bool isDisabled =
+      (!LIBBMP_TEST_WITH_PNG && name.find("png") != std::string::npos) ||
+      (!LIBBMP_TEST_WITH_JPEG && name.find("jpeg") != std::string::npos);
+
+  const Decoder::BmpDecoder bmp(LIBBMP_THIRDPARTY_DIR "/" + name);
+  EXPECT_EQ(isDisabled ? "unsupported compression" : GetParam().expected,
+            describe(bmp));
 }
 
 INSTANTIATE_TEST_SUITE_P(All, BmpSuites, ::testing::ValuesIn(readSuites()),

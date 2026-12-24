@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "byte_reader.hpp"
+#include "embedded_image.hpp"
 #include "huffman.hpp"
 
 using namespace Decoder;
@@ -39,6 +40,8 @@ enum class Compression {
   Huffman,
   BitFields,
   AlphaBitFields,
+  Jpeg,
+  Png,
   Unsupported
 };
 
@@ -65,8 +68,12 @@ struct Header {
            compression == Compression::Rle8 ||
            compression == Compression::Rle24;
   }
+  // The file has a whole image of another format instead of pixels
+  bool isEmbedded() const {
+    return compression == Compression::Jpeg || compression == Compression::Png;
+  }
   bool isCompressed() const {
-    return isRle() || compression == Compression::Huffman;
+    return isRle() || compression == Compression::Huffman || isEmbedded();
   }
   bool hasMasks() const {
     return compression == Compression::BitFields ||
@@ -145,10 +152,12 @@ Compression readCompression(uint32_t aValue, bool aIsOs2) {
   case 3:
     return aIsOs2 ? Compression::Huffman : Compression::BitFields;
   case 4:
-    return aIsOs2 ? Compression::Rle24 : Compression::Unsupported;
+    return aIsOs2 ? Compression::Rle24 : Compression::Jpeg;
+  case 5:
+    return aIsOs2 ? Compression::Unsupported : Compression::Png;
   case 6:
     return aIsOs2 ? Compression::Unsupported : Compression::AlphaBitFields;
-  default: // JPEG, PNG and unknown values
+  default:
     return Compression::Unsupported;
   }
 }
@@ -238,6 +247,10 @@ DecodeError readHeader(const ByteReader &aReader, uint64_t aOffset,
 
 DecodeError checkFormat(const Header &aHeader) {
   const uint16_t bitCount = aHeader.bitCount;
+
+  // The bit count is usually 0 there, the embedded image has its own one
+  if (aHeader.isEmbedded())
+    return DecodeError::None;
 
   bool isSupported = false;
   switch (aHeader.compression) {
@@ -664,7 +677,7 @@ DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize,
     return DecodeError::BadPixelOffset;
 
   Palette palette;
-  if (header.bitCount <= 8) {
+  if (header.bitCount <= 8 && !header.isEmbedded()) {
     error = readPalette(reader, header, headersEnd, palette);
     if (error != DecodeError::None)
       return error;
@@ -684,8 +697,18 @@ DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize,
   // RLE data may skip pixels, they get the first color of the palette
   std::vector<PixelColor> bitmap(static_cast<size_t>(pixels), palette[0]);
   Canvas canvas(header, bitmap);
+  bool hasAlpha = channels.hasAlpha || header.bitCount == 64;
 
-  if (header.isRle())
+  const uint8_t *embedded = aData + header.pixelOffset;
+  const size_t embeddedSize = aSize - header.pixelOffset;
+
+  if (header.compression == Compression::Png)
+    error = decodePng(embedded, embeddedSize, header.width, header.height,
+                      bitmap.data(), hasAlpha);
+  else if (header.compression == Compression::Jpeg)
+    error = decodeJpeg(embedded, embeddedSize, header.width, header.height,
+                       bitmap.data());
+  else if (header.isRle())
     error = decodeRle(reader, header, palette, canvas);
   else if (header.compression == Compression::Huffman)
     error = decodeHuffman(reader, header, palette, canvas);
@@ -704,7 +727,7 @@ DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize,
   m_width = header.width;
   m_height = header.height;
   m_bitCount = header.bitCount;
-  m_hasAlpha = channels.hasAlpha || header.bitCount == 64;
+  m_hasAlpha = hasAlpha;
   m_bitmap.swap(bitmap);
 
   return DecodeError::None;

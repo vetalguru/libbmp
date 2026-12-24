@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/vetalguru/libbmp/actions/workflows/ci-build.yml/badge.svg?branch=main)](https://github.com/vetalguru/libbmp/actions/workflows/ci-build.yml)
 
-C++14 library to read the BMP file format. It has no dependencies.
+C++14 library to read the BMP file format. It uses libpng and libjpeg-turbo to
+read PNG and JPEG images embedded in BMP files. Both are optional, there are no
+other dependencies.
 
 ## Usage
 
@@ -38,14 +40,14 @@ of an image without an alpha channel.
 | Bits per pixel | 1, 2, 4, 8, 16, 24, 32, 64 |
 | Compression | none, RLE4, RLE8, RLE24, Huffman 1D, color masks (`BI_BITFIELDS`, `BI_ALPHABITFIELDS`) |
 | Headers | OS/2 1.x and 2.x, `BITMAPINFOHEADER`, V2, V3, V4, V5 |
+| Embedded images | PNG and JPEG (`BI_PNG`, `BI_JPEG`) |
 | Row order | bottom-up and top-down |
 | Containers | single image, OS/2 bitmap array (`BA`) |
 
 An OS/2 bitmap array can have several images: `imageCount()` returns their
 number, `BmpDecoder(fileName, index)` decodes one of them.
 
-Not supported: embedded JPEG and PNG. Color profiles are ignored. Writing BMP
-files is not supported.
+Color profiles are ignored. Writing BMP files is not supported.
 
 How unusual files are handled:
 
@@ -65,6 +67,14 @@ How unusual files are handled:
 
 CMake 3.16 or newer is required. The tests use googletest from a submodule.
 
+Install libpng and libjpeg-turbo first, or turn them off with the options below:
+
+```sh
+sudo apt install libpng-dev libturbojpeg0-dev      # Debian and Ubuntu
+brew install libpng jpeg-turbo                     # macOS
+vcpkg install libpng libjpeg-turbo                 # Windows
+```
+
 ```sh
 git clone --recurse-submodules https://github.com/vetalguru/libbmp.git
 cd libbmp
@@ -81,6 +91,8 @@ BUILD/sample/sample image.bmp image.ppm
 
 | Option | Default | |
 |---|---|---|
+| `LIBBMP_WITH_PNG` | `ON` | read embedded PNG images, needs libpng 1.6 |
+| `LIBBMP_WITH_JPEG` | `ON` | read embedded JPEG images, needs libjpeg-turbo |
 | `LIBBMP_BUILD_TESTS` | `ON`, `OFF` in a subdirectory | build tests |
 | `LIBBMP_BUILD_SAMPLE` | `ON`, `OFF` in a subdirectory | build the sample |
 | `LIBBMP_WARNINGS_AS_ERRORS` | `OFF` | treat warnings as errors |
@@ -107,6 +119,9 @@ branches.
 
 [MIT](LICENSE). It does not cover the files of other authors:
 
-- `thirdparty/bmpsuite-2.8` and `thirdparty/bmptestsuite-0.9`: public domain
+- `thirdparty/bmpsuite-2.8` and `thirdparty/bmptestsuite-0.9`: public domain, except for
+  the ICC profiles embedded in some of the images
 - `thirdparty/googletest`: BSD 3-Clause, used only by the tests
+- libpng and libjpeg-turbo are not a part of the repository. Their licenses allow
+  any use, but ask to mention them in the documentation of a program
 - `docs/BMPfileFormat.png`: the diagram from Wikipedia, under its own license
