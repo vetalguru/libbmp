@@ -1,7 +1,8 @@
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
 
-add_library(bmp src/bmp_decoder.cpp)
+add_library(bmp src/bmp_decoder.cpp
+                src/huffman.cpp)
 add_library(libbmp::bmp ALIAS bmp)
 target_include_directories(bmp PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

@@ -129,4 +129,4 @@ jobs:
         run: |
           cmake -S sample -B BUILD_SAMPLE -DCMAKE_PREFIX_PATH="$PWD/PREFIX"
           cmake --build BUILD_SAMPLE
-          BUILD_SAMPLE/sample thirdparty/bmpsuite-2.4/g/rgb24.bmp
+          BUILD_SAMPLE/sample thirdparty/bmpsuite-2.8/g/rgb24.bmp

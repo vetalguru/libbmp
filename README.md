@@ -35,13 +35,17 @@ of an image without an alpha channel.
 
 | | |
 |---|---|
-| Bits per pixel | 1, 2, 4, 8, 16, 24, 32 |
-| Compression | none, RLE4, RLE8, color masks (`BI_BITFIELDS`, `BI_ALPHABITFIELDS`) |
+| Bits per pixel | 1, 2, 4, 8, 16, 24, 32, 64 |
+| Compression | none, RLE4, RLE8, RLE24, Huffman 1D, color masks (`BI_BITFIELDS`, `BI_ALPHABITFIELDS`) |
 | Headers | OS/2 1.x and 2.x, `BITMAPINFOHEADER`, V2, V3, V4, V5 |
 | Row order | bottom-up and top-down |
+| Containers | single image, OS/2 bitmap array (`BA`) |
 
-Not supported: embedded JPEG and PNG, OS/2 Huffman and RLE24 compression.
-Color profiles are ignored. Writing BMP files is not supported.
+An OS/2 bitmap array can have several images: `imageCount()` returns their
+number, `BmpDecoder(fileName, index)` decodes one of them.
+
+Not supported: embedded JPEG and PNG. Color profiles are ignored. Writing BMP
+files is not supported.
 
 How unusual files are handled:
 
@@ -50,9 +54,12 @@ How unusual files are handled:
 - Fields that do not affect the pixels (size of the file, number of planes,
   resolution) are not checked.
 - A pixel with an index outside of the palette is black.
-- Pixels skipped in RLE data get the first color of the palette.
-- An RLE image can have up to 67 108 864 pixels (8192 x 8192), because a file of
-  several bytes can declare an image of any size.
+- Pixels skipped in RLE data get the first color of the palette, in RLE24 they
+  are black.
+- Channels are returned with 8 bits. Images with 64 bits per pixel are linear,
+  they are converted to sRGB.
+- A compressed image can have up to 67 108 864 pixels (8192 x 8192), because a
+  file of several bytes can declare an image of any size.
 
 ## Build
 
@@ -90,7 +97,7 @@ target_link_libraries(app PRIVATE libbmp::bmp)
 
 ## Tests
 
-The tests decode all files of [BMP Suite](thirdparty/bmpsuite-2.4) and
+The tests decode all files of [BMP Suite](thirdparty/bmpsuite-2.8) and
 [Bitmap Test Suite](thirdparty/bmptestsuite-0.9), both sets of images are in the
 public domain. CI runs them on Linux, macOS and Windows, with sanitizers and on
 a big-endian machine (s390x in QEMU), and requires 100% coverage of lines and
@@ -100,6 +107,6 @@ branches.
 
 [MIT](LICENSE). It does not cover the files of other authors:
 
-- `thirdparty/bmpsuite-2.4` and `thirdparty/bmptestsuite-0.9`: public domain
+- `thirdparty/bmpsuite-2.8` and `thirdparty/bmptestsuite-0.9`: public domain
 - `thirdparty/googletest`: BSD 3-Clause, used only by the tests
 - `docs/BMPfileFormat.png`: the diagram from Wikipedia, under its own license
