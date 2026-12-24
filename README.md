@@ -95,3 +95,11 @@ The tests decode all files of [BMP Suite](thirdparty/bmpsuite-2.4) and
 public domain. CI runs them on Linux, macOS and Windows, with sanitizers and on
 a big-endian machine (s390x in QEMU), and requires 100% coverage of lines and
 branches.
+
+## License
+
+[MIT](LICENSE). It does not cover the files of other authors:
+
+- `thirdparty/bmpsuite-2.4` and `thirdparty/bmptestsuite-0.9`: public domain
+- `thirdparty/googletest`: BSD 3-Clause, used only by the tests
+- `docs/BMPfileFormat.png`: the diagram from Wikipedia, under its own license
