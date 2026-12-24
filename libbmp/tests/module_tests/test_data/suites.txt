@@ -73,10 +73,10 @@ bmpsuite-2.8/q/pal8rletrns.bmp|127x64x8 bdb0486048af5ff8
 bmpsuite-2.8/q/rgb16-231.bmp|127x64x16 cf8246b278e70310
 bmpsuite-2.8/q/rgb16-3103.bmp|127x64x16 ca9ebf0bb76a5862
 bmpsuite-2.8/q/rgb16faketrns.bmp|127x64x16 e278bf5320ca9266
-bmpsuite-2.8/q/rgb24jpeg.bmp|unsupported compression
+bmpsuite-2.8/q/rgb24jpeg.bmp|127x64x0 bd42f6baeaa7c444
 bmpsuite-2.8/q/rgb24largepal.bmp|127x64x24 06c263314d65642b
 bmpsuite-2.8/q/rgb24lprof.bmp|127x64x24 06c263314d65642b
-bmpsuite-2.8/q/rgb24png.bmp|unsupported compression
+bmpsuite-2.8/q/rgb24png.bmp|127x64x0 06c263314d65642b
 bmpsuite-2.8/q/rgb24prof.bmp|127x64x24 06c263314d65642b
 bmpsuite-2.8/q/rgb24prof2.bmp|127x64x24 dcf4223d81404ff9
 bmpsuite-2.8/q/rgb24rle24.bmp|127x64x24 b9c39f0bf463dd2c

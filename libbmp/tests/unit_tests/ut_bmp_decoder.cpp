@@ -423,8 +423,8 @@ TEST(BmpDecoder, BadMasks) {
 
 TEST(BmpDecoder, UnsupportedCompression) {
   const std::pair<uint32_t, uint16_t> kinds[] = {
-      {1, 4},  {1, 24}, {2, 8}, {2, 1},  {3, 8},    {3, 24},
-      {6, 24}, {4, 0},  {5, 0}, {7, 24}, {1000, 24}}; // compression, bits
+      {1, 4},  {1, 24}, {2, 8},  {2, 1},    {3, 8},
+      {3, 24}, {6, 24}, {7, 24}, {1000, 24}}; // compression, bits
   for (const auto &kind : kinds) {
     Bmp bmp;
     bmp.compression = kind.first;
@@ -449,9 +449,11 @@ TEST(BmpDecoder, Os2CompressionValues) {
   bmp.bitCount = 8;
   expectError(DecodeError::UnsupportedCompression, bmp.decode());
 
-  // Color masks with alpha exist only in Windows headers
-  bmp.compression = 6;
+  // PNG and color masks with alpha exist only in Windows headers
   bmp.bitCount = 32;
+  bmp.compression = 5;
+  expectError(DecodeError::UnsupportedCompression, bmp.decode());
+  bmp.compression = 6;
   expectError(DecodeError::UnsupportedCompression, bmp.decode());
 }
 

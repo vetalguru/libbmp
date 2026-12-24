@@ -16,8 +16,8 @@ enum class DecodeError {
   UnsupportedHeader,      // unknown size of the info header
   BadDimensions,          // width <= 0 or height == 0
   UnsupportedBitCount,    // not one of 1, 2, 4, 8, 16, 24, 32, 64
-  UnsupportedCompression, // JPEG, PNG, an unknown compression or one that does
-                          // not match the bit count
+  UnsupportedCompression, // unknown, does not match the bit count, or JPEG and
+                          // PNG if the library is built without them
   BadColorMasks,          // masks are empty, overlap or have gaps
   BadPixelOffset,         // pixels overlap the headers or are outside the file
   BadPalette,             // no palette or it overlaps the pixels
@@ -67,7 +67,7 @@ public:
   uint32_t infoStructureSize() const;
   uint32_t width() const;
   uint32_t height() const;
-  uint16_t bitCount() const;
+  uint16_t bitCount() const; // usually 0 for embedded JPEG and PNG
   bool hasAlpha() const;
 
   // aX is a column, aY is a row, (0, 0) is the top left corner.
