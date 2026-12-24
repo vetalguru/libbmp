@@ -31,10 +31,14 @@ jobs:
       matrix:
         name: [linux-gcc, linux-clang, macos, windows]
         build_type: [Debug, Release]
+        exclude:
+          - { name: macos, build_type: Debug }
         include:
           - { name: linux-gcc, os: ubuntu-latest, cxx: g++ }
           - { name: linux-clang, os: ubuntu-latest, cxx: clang++ }
-          - { name: macos, os: macos-latest, cxx: clang++ }
+          # Intel: arm64 runners (macos-latest) may be out of capacity, GitHub
+          # cancels the job then
+          - { name: macos, build_type: Release, os: macos-15-intel, cxx: clang++ }
           - { name: windows, os: windows-latest, cxx: cl }
     env:
       CXX: ${{ matrix.cxx }}
