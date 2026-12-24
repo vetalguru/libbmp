@@ -27,7 +27,7 @@ endif()
 
 if(LIBBMP_BUILD_TESTS)
   enable_testing()
-  include(cmake/googletest.cmake)
+  include(cmake/setup_googletest.cmake)
   add_subdirectory(libbmp/tests/unit_tests)
   add_subdirectory(libbmp/tests/module_tests)
 endif()
