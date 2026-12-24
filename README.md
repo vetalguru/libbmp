@@ -33,6 +33,10 @@ int main() {
 `Alpha` is meaningful only if `hasAlpha()` returns true. It is 0 for all pixels
 of an image without an alpha channel.
 
+`colorProfile()` returns the color space from the header: sRGB, endpoints and
+gamma, an embedded ICC profile or the name of a file with it. The library does
+not convert colors, use a color management system, like Little CMS, for that.
+
 ## Supported formats
 
 | | |
@@ -42,19 +46,20 @@ of an image without an alpha channel.
 | Headers | OS/2 1.x and 2.x, `BITMAPINFOHEADER`, V2, V3, V4, V5 |
 | Embedded images | PNG and JPEG (`BI_PNG`, `BI_JPEG`) |
 | Row order | bottom-up and top-down |
+| Color profiles | sRGB, calibrated RGB, embedded and linked ICC |
 | Containers | single image, OS/2 bitmap array (`BA`) |
 
 An OS/2 bitmap array can have several images: `imageCount()` returns their
 number, `BmpDecoder(fileName, index)` decodes one of them.
 
-Color profiles are ignored. Writing BMP files is not supported.
+Writing BMP files is not supported.
 
 How unusual files are handled:
 
 - A truncated file or a file with a broken header is rejected, `error()` tells
   the reason.
 - Fields that do not affect the pixels (size of the file, number of planes,
-  resolution) are not checked.
+  resolution, color profile) are not checked.
 - A pixel with an index outside of the palette is black.
 - Pixels skipped in RLE data get the first color of the palette, in RLE24 they
   are black.

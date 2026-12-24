@@ -11,6 +11,7 @@
 #include "bmp_decoder.hpp"
 
 using Decoder::BmpDecoder;
+using Decoder::ColorProfile;
 using Decoder::DecodeError;
 using Bytes = std::vector<uint8_t>;
 using Color = BmpDecoder::PixelColor;
@@ -29,6 +30,11 @@ const Bytes kPalette{0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0}; // R, G, B
 void append(Bytes &aBytes, uint32_t aValue, unsigned aCount) {
   for (unsigned i = 0; i < aCount; ++i)
     aBytes.push_back(static_cast<uint8_t>(aValue >> (8 * i)));
+}
+
+void put(Bytes &aBytes, size_t aOffset, uint32_t aValue) {
+  for (unsigned i = 0; i < 4; ++i)
+    aBytes[aOffset + i] = static_cast<uint8_t>(aValue >> (8 * i));
 }
 
 // Builds a BMP file in memory. Default values describe a valid 24 bit image
@@ -148,6 +154,23 @@ Bytes bitmapArray(const std::vector<Bmp> &aImages) {
   return file;
 }
 
+// One red pixel and a profile after it
+Bytes fileWithProfile(uint32_t aInfoSize, uint32_t aType,
+                      const Bytes &aProfile) {
+  Bmp bmp;
+  bmp.infoSize = aInfoSize;
+  bmp.pixels = {0, 0, 255, 0};
+  bmp.pixels.resize(100); // place for fields of V5 if the header is shorter
+  Bytes file = bmp.build();
+  put(file, 14 + 56, aType);
+  if (aInfoSize == 124) {
+    put(file, 14 + 112, static_cast<uint32_t>(file.size() - 14));
+    put(file, 14 + 116, static_cast<uint32_t>(aProfile.size()));
+  }
+  file.insert(file.end(), aProfile.begin(), aProfile.end());
+  return file;
+}
+
 Color at(const BmpDecoder &aBmp, uint32_t aX, uint32_t aY) {
   Color color{1, 2, 3, 4};
   EXPECT_TRUE(aBmp.pixelColor(aX, aY, color)) << aX << ", " << aY;
@@ -220,6 +243,9 @@ TEST(BmpDecoder, InvalidImageReturnsZeros) {
   EXPECT_EQ(0u, decoder.height());
   EXPECT_EQ(0u, decoder.bitCount());
   EXPECT_FALSE(decoder.hasAlpha());
+  EXPECT_EQ(0, decoder.horizontalResolution());
+  EXPECT_EQ(0, decoder.verticalResolution());
+  EXPECT_EQ(ColorProfile::Type::None, decoder.colorProfile().type);
 
   Color color{1, 2, 3, 4};
   EXPECT_FALSE(decoder.pixelColor(0, 0, color));
@@ -768,6 +794,98 @@ TEST(BmpDecoder, BadBitmapArray) {
 
   // There is nothing after the header of the array
   expectError(DecodeError::Truncated, BmpDecoder(good.data() + second, 14));
+}
+
+// Resolution and color profile
+
+TEST(BmpDecoder, Resolution) {
+  Bmp bmp;
+  bmp.pixels.resize(4);
+  Bytes file = bmp.build();
+  put(file, 14 + 24, 2835);
+  put(file, 14 + 28, 0xFFFFFFFF);
+
+  const BmpDecoder decoder(file.data(), file.size());
+  EXPECT_EQ(2835, decoder.horizontalResolution());
+  EXPECT_EQ(-1, decoder.verticalResolution());
+}
+
+TEST(BmpDecoder, ColorProfileTypes) {
+  using Type = ColorProfile::Type;
+  const struct {
+    uint32_t infoSize;
+    uint32_t value;
+    Type expected;
+  } cases[] = {
+      {40, 0x73524742, Type::None},    {108, 0x73524742, Type::Srgb},
+      {124, 0x73524742, Type::Srgb},   {124, 0x57696E20, Type::Windows},
+      {108, 0, Type::Calibrated},      {124, 12345, Type::None},
+      {108, 0x4D424544, Type::None}, // profiles are only in V5
+      {108, 0x4C494E4B, Type::None},   {124, 0x4D424544, Type::Embedded},
+      {124, 0x4C494E4B, Type::Linked},
+  };
+  for (const auto &item : cases) {
+    Bytes file = fileWithProfile(item.infoSize, item.value, {'a', 'b', 0, 'c'});
+    const BmpDecoder decoder(file.data(), file.size());
+    ASSERT_TRUE(decoder.isValid());
+    const ColorProfile &profile = decoder.colorProfile();
+    EXPECT_EQ(item.expected, profile.type) << item.infoSize << item.value;
+    EXPECT_EQ(item.expected == Type::Linked ? "ab" : "", profile.fileName);
+    EXPECT_EQ(item.expected == Type::Embedded ? Bytes({'a', 'b', 0, 'c'})
+                                              : Bytes{},
+              profile.icc);
+  }
+}
+
+TEST(BmpDecoder, CalibratedColorProfile) {
+  Bytes file = fileWithProfile(108, 0, {});
+  const uint32_t one = 1u << 30;
+  const uint32_t values[] = {one,     one / 2, one / 4,       one / 8,
+                             one * 3, 0,       one / 16 * 15, 0u - one,
+                             1,       0x20000, 0x18000,       0x10000};
+  for (uint32_t i = 0; i < 12; ++i)
+    put(file, 14 + 60 + i * 4, values[i]);
+
+  const BmpDecoder decoder(file.data(), file.size());
+  const ColorProfile &profile = decoder.colorProfile();
+  EXPECT_DOUBLE_EQ(1.0, profile.red.x);
+  EXPECT_DOUBLE_EQ(0.5, profile.red.y);
+  EXPECT_DOUBLE_EQ(0.25, profile.red.z);
+  EXPECT_DOUBLE_EQ(0.125, profile.green.x);
+  EXPECT_DOUBLE_EQ(-1.0, profile.green.y); // the highest bit is a sign
+  EXPECT_DOUBLE_EQ(0.0, profile.green.z);
+  EXPECT_DOUBLE_EQ(0.9375, profile.blue.x);
+  EXPECT_DOUBLE_EQ(-1.0, profile.blue.y);
+  EXPECT_DOUBLE_EQ(1.0 / one, profile.blue.z);
+  EXPECT_DOUBLE_EQ(2.0, profile.gammaRed);
+  EXPECT_DOUBLE_EQ(1.5, profile.gammaGreen);
+  EXPECT_DOUBLE_EQ(1.0, profile.gammaBlue);
+}
+
+TEST(BmpDecoder, ColorProfileIntents) {
+  Bytes file = fileWithProfile(124, 0x73524742, {});
+  for (uint32_t intent = 0; intent <= 16; ++intent) {
+    put(file, 14 + 108, intent);
+    const BmpDecoder decoder(file.data(), file.size());
+    const bool isKnown =
+        intent == 1 || intent == 2 || intent == 4 || intent == 8;
+    EXPECT_EQ(isKnown ? intent : 0,
+              static_cast<uint32_t>(decoder.colorProfile().intent));
+  }
+}
+
+TEST(BmpDecoder, BrokenColorProfileDoesNotAffectPixels) {
+  const Bytes good = fileWithProfile(124, 0x4D424544, {1, 2, 3});
+  const std::pair<size_t, uint32_t> changes[] = {
+      {14 + 116, 0}, {14 + 116, 4}, {14 + 112, 0xFFFFFFFF}};
+  for (const auto &change : changes) {
+    Bytes file = good;
+    put(file, change.first, change.second);
+    const BmpDecoder decoder(file.data(), file.size());
+    expectPixels({kRed}, decoder);
+    EXPECT_EQ(ColorProfile::Type::Broken, decoder.colorProfile().type);
+    EXPECT_TRUE(decoder.colorProfile().icc.empty());
+  }
 }
 
 // Any part of a valid file must be rejected without reading outside of it.
