@@ -57,14 +57,13 @@ jobs:
       - name: Install libpng and libjpeg-turbo (Windows)
         if: runner.os == 'Windows'
         run: |
-          vcpkg install --triplet x64-windows-static-md libpng libjpeg-turbo
+          vcpkg install --triplet x64-windows libpng "libjpeg-turbo[turbojpeg]"
           $toolchain = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           "CMAKE_TOOLCHAIN_FILE=$toolchain" >> $env:GITHUB_ENV
       - name: Configure
         run: >
           cmake -S . -B BUILD
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
-          -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           -DCMAKE_CXX_STANDARD=14
           -DLIBBMP_WARNINGS_AS_ERRORS=ON
       - name: Build
