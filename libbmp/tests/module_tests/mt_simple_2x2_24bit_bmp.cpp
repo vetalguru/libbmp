@@ -6,7 +6,8 @@
 
 class Simple_2x2_24bit_bmp : public ::testing::Test {
 protected:
-  const std::string kTestFileName{"test_data/initial/bmp_2x2_24bit.bmp"};
+  const std::string kTestFileName{LIBBMP_TEST_DATA_DIR
+                                  "/initial/bmp_2x2_24bit.bmp"};
 
   std::unique_ptr<Decoder::BmpDecoder> bmp_{
       std::make_unique<Decoder::BmpDecoder>(kTestFileName)};
@@ -56,14 +57,14 @@ TEST_F(Simple_2x2_24bit_bmp, PixelColor_Ok) {
   EXPECT_TRUE(bmp_->pixelColor(0, 0, result));
   EXPECT_TRUE(expected == result);
 
-  // GREEN 0.1
+  // GREEN 1.0
   expected = Decoder::BmpDecoder::PixelColor(0, 255, 0);
-  EXPECT_TRUE(bmp_->pixelColor(0, 1, result));
+  EXPECT_TRUE(bmp_->pixelColor(1, 0, result));
   EXPECT_TRUE(expected == result);
 
-  // BLUE 1.0
+  // BLUE 0.1
   expected = Decoder::BmpDecoder::PixelColor(0, 0, 255);
-  EXPECT_TRUE(bmp_->pixelColor(1, 0, result));
+  EXPECT_TRUE(bmp_->pixelColor(0, 1, result));
   EXPECT_TRUE(expected == result);
 
   // WHITE 1.1
