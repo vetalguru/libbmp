@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "color_profile.hpp"
+
 namespace Decoder {
 
 enum class DecodeError {
@@ -31,7 +33,7 @@ const char *toString(DecodeError aError);
 
 // Decodes the whole image in the constructor. If decoding fails, isValid() is
 // false, error() tells the reason and all other getters, except imageCount(),
-// return zeros.
+// return zeros and an empty profile.
 //
 // A file has one image with index 0. Only an OS/2 bitmap array can have more.
 class BmpDecoder {
@@ -70,6 +72,12 @@ public:
   uint16_t bitCount() const; // usually 0 for embedded JPEG and PNG
   bool hasAlpha() const;
 
+  // Pixels per meter, 0 if it is not specified
+  int32_t horizontalResolution() const;
+  int32_t verticalResolution() const;
+
+  const ColorProfile &colorProfile() const;
+
   // aX is a column, aY is a row, (0, 0) is the top left corner.
   // Returns false if the pixel is outside of the image.
   bool pixelColor(const uint32_t aX, const uint32_t aY,
@@ -90,6 +98,9 @@ private:
   uint32_t m_height{0};
   uint16_t m_bitCount{0};
   bool m_hasAlpha{false};
+  int32_t m_horizontalResolution{0};
+  int32_t m_verticalResolution{0};
+  ColorProfile m_colorProfile;
 
   std::vector<PixelColor> m_bitmap; // rows from top to bottom
 

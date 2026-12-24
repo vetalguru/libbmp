@@ -40,6 +40,7 @@ install(TARGETS bmp EXPORT libbmp-targets
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES include/bmp_decoder.hpp
+              include/color_profile.hpp
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libbmp)
 install(EXPORT libbmp-targets NAMESPACE libbmp::
         DESTINATION ${LIBBMP_CMAKE_DIR})

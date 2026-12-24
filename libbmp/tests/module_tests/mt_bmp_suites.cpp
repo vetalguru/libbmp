@@ -95,4 +95,16 @@ TEST(Huffman, AllRuns) {
   }
 }
 
+TEST(ColorProfile, Embedded) {
+  const Decoder::BmpDecoder bmp(LIBBMP_THIRDPARTY_DIR
+                                "/bmpsuite-2.8/q/rgb24prof.bmp");
+  const Decoder::ColorProfile &profile = bmp.colorProfile();
+  ASSERT_EQ(Decoder::ColorProfile::Type::Embedded, profile.type);
+  EXPECT_EQ(Decoder::ColorProfile::Intent::Perceptual, profile.intent);
+  // An ICC profile has the signature at offset 36
+  ASSERT_EQ(3048u, profile.icc.size());
+  EXPECT_EQ("acsp",
+            std::string(profile.icc.begin() + 36, profile.icc.begin() + 40));
+}
+
 TEST(BmpSuitesList, IsNotEmpty) { EXPECT_EQ(237u, readSuites().size()); }

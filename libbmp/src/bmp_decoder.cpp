@@ -61,6 +61,8 @@ struct Header {
   bool isTopDown{false};
   uint16_t bitCount{0};
   Compression compression{Compression::None};
+  int32_t horizontalResolution{0};
+  int32_t verticalResolution{0};
   uint32_t colorsUsed{0};
 
   bool isRle() const {
@@ -228,6 +230,8 @@ DecodeError readHeader(const ByteReader &aReader, uint64_t aOffset,
     aHeader.bitCount = aReader.u16(info + 14);
     aHeader.compression =
         readCompression(field(16), isOs2Header(aHeader.infoSize));
+    aHeader.horizontalResolution = static_cast<int32_t>(field(24));
+    aHeader.verticalResolution = static_cast<int32_t>(field(28));
     aHeader.colorsUsed = field(32);
 
     // A negative width is invalid, a negative height means that the first row
@@ -292,6 +296,89 @@ DecodeError checkFormat(const Header &aHeader) {
   default:
     return DecodeError::UnsupportedBitCount;
   }
+}
+
+ColorProfile::Type readProfileType(uint32_t aValue, uint32_t aInfoSize) {
+  switch (aValue) {
+  case 0:
+    return ColorProfile::Type::Calibrated;
+  case 0x73524742: // 'sRGB'
+    return ColorProfile::Type::Srgb;
+  case 0x57696E20: // 'Win '
+    return ColorProfile::Type::Windows;
+  default:
+    break;
+  }
+  if (aInfoSize == kV5HeaderSize && aValue == 0x4D424544) // 'MBED'
+    return ColorProfile::Type::Embedded;
+  if (aInfoSize == kV5HeaderSize && aValue == 0x4C494E4B) // 'LINK'
+    return ColorProfile::Type::Linked;
+  return ColorProfile::Type::None;
+}
+
+ColorProfile::Intent readIntent(uint32_t aValue) {
+  switch (aValue) {
+  case 1:
+  case 2:
+  case 4:
+  case 8:
+    return static_cast<ColorProfile::Intent>(aValue);
+  default:
+    return ColorProfile::Intent::None;
+  }
+}
+
+// A broken profile does not affect the pixels, so it is not an error
+ColorProfile readColorProfile(const ByteReader &aReader,
+                              const Header &aHeader) {
+  ColorProfile profile;
+  if (aHeader.infoSize < kV4HeaderSize)
+    return profile;
+
+  const uint64_t info = aHeader.infoOffset;
+  profile.type = readProfileType(aReader.u32(info + 56), aHeader.infoSize);
+  if (aHeader.infoSize == kV5HeaderSize)
+    profile.intent = readIntent(aReader.u32(info + 108));
+
+  if (profile.type == ColorProfile::Type::Calibrated) {
+    // Signed numbers with 30 bits after the point
+    const auto endpoint = [&](uint64_t aOffset) {
+      const auto value = [&](unsigned aIndex) {
+        const uint32_t bits = aReader.u32(info + aOffset + aIndex * 4);
+        return static_cast<int32_t>(bits) / double{1u << 30};
+      };
+      return ColorProfile::Endpoint{value(0), value(1), value(2)};
+    };
+    profile.red = endpoint(60);
+    profile.green = endpoint(72);
+    profile.blue = endpoint(84);
+    // Unsigned numbers with 16 bits after the point
+    profile.gammaRed = aReader.u32(info + 96) / 65536.0;
+    profile.gammaGreen = aReader.u32(info + 100) / 65536.0;
+    profile.gammaBlue = aReader.u32(info + 104) / 65536.0;
+    return profile;
+  }
+
+  if (profile.type != ColorProfile::Type::Embedded &&
+      profile.type != ColorProfile::Type::Linked)
+    return profile;
+
+  const uint64_t offset = info + aReader.u32(info + 112);
+  const uint32_t size = aReader.u32(info + 116);
+  if (size == 0 || !aReader.has(offset, size)) {
+    profile.type = ColorProfile::Type::Broken;
+    return profile;
+  }
+
+  std::vector<uint8_t> data(size);
+  for (uint32_t i = 0; i < size; ++i)
+    data[i] = aReader.u8(offset + i);
+  if (profile.type == ColorProfile::Type::Embedded)
+    profile.icc.swap(data);
+  else // the name ends with zero
+    profile.fileName.assign(data.begin(),
+                            std::find(data.begin(), data.end(), 0));
+  return profile;
 }
 
 // Reads color masks. aHeadersEnd is moved if the masks follow the info header.
@@ -620,6 +707,14 @@ uint16_t BmpDecoder::bitCount() const { return m_bitCount; }
 
 bool BmpDecoder::hasAlpha() const { return m_hasAlpha; }
 
+int32_t BmpDecoder::horizontalResolution() const {
+  return m_horizontalResolution;
+}
+
+int32_t BmpDecoder::verticalResolution() const { return m_verticalResolution; }
+
+const ColorProfile &BmpDecoder::colorProfile() const { return m_colorProfile; }
+
 bool BmpDecoder::pixelColor(const uint32_t aX, const uint32_t aY,
                             PixelColor &aPixelColor) const {
   if (aX >= m_width || aY >= m_height)
@@ -728,6 +823,9 @@ DecodeError BmpDecoder::decode(const uint8_t *aData, size_t aSize,
   m_height = header.height;
   m_bitCount = header.bitCount;
   m_hasAlpha = hasAlpha;
+  m_horizontalResolution = header.horizontalResolution;
+  m_verticalResolution = header.verticalResolution;
+  m_colorProfile = readColorProfile(reader, header);
   m_bitmap.swap(bitmap);
 
   return DecodeError::None;
