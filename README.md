@@ -1,2 +1,97 @@
 # libbmp
-Library to read BMP file format
+
+[![CI](https://github.com/vetalguru/libbmp/actions/workflows/ci-build.yml/badge.svg?branch=main)](https://github.com/vetalguru/libbmp/actions/workflows/ci-build.yml)
+
+C++14 library to read the BMP file format. It has no dependencies.
+
+## Usage
+
+```cpp
+#include <iostream>
+
+#include "bmp_decoder.hpp"
+
+int main() {
+  const Decoder::BmpDecoder bmp("image.bmp");
+  if (!bmp.isValid()) {
+    std::cerr << toString(bmp.error()) << '\n';
+    return 1;
+  }
+
+  // (0, 0) is the top left corner
+  Decoder::BmpDecoder::PixelColor color;
+  bmp.pixelColor(bmp.width() - 1, 0, color);
+  std::cout << int{color.Red} << ' ' << int{color.Green} << ' '
+            << int{color.Blue} << '\n';
+}
+```
+
+`BmpDecoder(data, size)` decodes an image from memory.
+
+`Alpha` is meaningful only if `hasAlpha()` returns true. It is 0 for all pixels
+of an image without an alpha channel.
+
+## Supported formats
+
+| | |
+|---|---|
+| Bits per pixel | 1, 2, 4, 8, 16, 24, 32 |
+| Compression | none, RLE4, RLE8, color masks (`BI_BITFIELDS`, `BI_ALPHABITFIELDS`) |
+| Headers | OS/2 1.x and 2.x, `BITMAPINFOHEADER`, V2, V3, V4, V5 |
+| Row order | bottom-up and top-down |
+
+Not supported: embedded JPEG and PNG, OS/2 Huffman and RLE24 compression.
+Color profiles are ignored. Writing BMP files is not supported.
+
+How unusual files are handled:
+
+- A truncated file or a file with a broken header is rejected, `error()` tells
+  the reason.
+- Fields that do not affect the pixels (size of the file, number of planes,
+  resolution) are not checked.
+- A pixel with an index outside of the palette is black.
+- Pixels skipped in RLE data get the first color of the palette.
+- An RLE image can have up to 67 108 864 pixels (8192 x 8192), because a file of
+  several bytes can declare an image of any size.
+
+## Build
+
+CMake 3.16 or newer is required. The tests use googletest from a submodule.
+
+```sh
+git clone --recurse-submodules https://github.com/vetalguru/libbmp.git
+cd libbmp
+cmake -S . -B BUILD -DCMAKE_BUILD_TYPE=Release
+cmake --build BUILD
+ctest --test-dir BUILD
+```
+
+`sample` prints information about an image and can convert it to PPM:
+
+```sh
+BUILD/sample/sample image.bmp image.ppm
+```
+
+| Option | Default | |
+|---|---|---|
+| `LIBBMP_BUILD_TESTS` | `ON`, `OFF` in a subdirectory | build tests |
+| `LIBBMP_BUILD_SAMPLE` | `ON`, `OFF` in a subdirectory | build the sample |
+| `LIBBMP_WARNINGS_AS_ERRORS` | `OFF` | treat warnings as errors |
+
+## Use in a CMake project
+
+Add the repository with `add_subdirectory()`, or install the library with
+`cmake --install BUILD` and find it:
+
+```cmake
+find_package(libbmp 0.1 REQUIRED)
+target_link_libraries(app PRIVATE libbmp::bmp)
+```
+
+## Tests
+
+The tests decode all files of [BMP Suite](thirdparty/bmpsuite-2.4) and
+[Bitmap Test Suite](thirdparty/bmptestsuite-0.9), both sets of images are in the
+public domain. CI runs them on Linux, macOS and Windows, with sanitizers and on
+a big-endian machine (s390x in QEMU), and requires 100% coverage of lines and
+branches.
